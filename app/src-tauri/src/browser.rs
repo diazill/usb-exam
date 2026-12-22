@@ -8,8 +8,9 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-use tauri::webview::{DownloadEvent, WebviewBuilder};
+use tauri::webview::{Color, DownloadEvent, WebviewBuilder};
 use tauri::window::WindowBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl, Window};
 
@@ -87,7 +88,17 @@ fn content_script(right_mouse: bool) -> String {
     s
 }
 
+/// Warna latar, sama dengan `--bg` di ui.css.
+const BACKGROUND: Color = Color(244, 246, 249, 255);
+
+/// Batas waktu menunggu UI siap sebelum jendela tetap ditampilkan.
+const SHOW_FALLBACK: Duration = Duration::from_secs(15);
+
 /// Membuat jendela utama berisi webview UI.
+///
+/// Jendela dibuat **tersembunyi** dan baru ditampilkan saat UI lokal siap
+/// (perintah `ui_ready`). Di laptop lambat (RAM 2 GB + HDD) WebView2 butuh
+/// beberapa detik untuk menyala; tanpa ini pengguna melihat kotak putih kosong.
 pub fn create_window(app: &AppHandle, opts: &LaunchOptions) -> tauri::Result<Window> {
     let window = WindowBuilder::new(app, WINDOW)
         .title("USB Exam")
@@ -96,6 +107,8 @@ pub fn create_window(app: &AppHandle, opts: &LaunchOptions) -> tauri::Result<Win
         .fullscreen(!opts.windowed)
         .decorations(opts.windowed)
         .resizable(opts.windowed)
+        .background_color(BACKGROUND)
+        .visible(false)
         .build()?;
 
     let size = window
@@ -104,9 +117,39 @@ pub fn create_window(app: &AppHandle, opts: &LaunchOptions) -> tauri::Result<Win
     let ui = WebviewBuilder::new(UI, WebviewUrl::App("index.html".into()))
         .data_directory(profile_dir())
         .additional_browser_args(&browser_args(opts))
+        .background_color(BACKGROUND)
         .devtools(cfg!(debug_assertions));
     window.add_child(ui, LogicalPosition::new(0.0, 0.0), size)?;
+
+    // Cadangan: jika UI tidak pernah memberi kabar, jendela tetap muncul.
+    let fallback = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(SHOW_FALLBACK);
+        if let Some(w) = fallback.get_window(WINDOW) {
+            if !w.is_visible().unwrap_or(true) {
+                tracing::warn!(
+                    "UI belum siap setelah {SHOW_FALLBACK:?}; jendela tetap ditampilkan"
+                );
+                let _ = w.show();
+            }
+        }
+    });
     Ok(window)
+}
+
+/// Menampilkan jendela setelah UI siap, dengan ukuran webview yang benar.
+pub fn show_window(app: &AppHandle, overlay: bool) -> tauri::Result<()> {
+    let Some(window) = app.get_window(WINDOW) else {
+        return Ok(());
+    };
+    layout(app, overlay)?;
+    if !window.is_visible()? {
+        window.show()?;
+        window.set_focus()?;
+        // Ukuran layar penuh baru pasti setelah jendela tampil.
+        layout(app, overlay)?;
+    }
+    Ok(())
 }
 
 /// Membuat webview konten setelah config dibuka.
@@ -162,8 +205,87 @@ pub fn create_content(
     }
 
     let (pos, size) = content_bounds(&window)?;
-    window.add_child(builder, pos, size)?;
+    let content = window.add_child(builder, pos, size)?;
+    #[cfg(windows)]
+    certificate::reject_invalid(&content, app.clone());
+    #[cfg(not(windows))]
+    let _ = content;
     layout(app, false)
+}
+
+/// Menampilkan pemberitahuan layar penuh di atas halaman ujian.
+pub fn show_notice(app: &AppHandle, notice: crate::session::Notice) {
+    let app = app.clone();
+    // Dijalankan terpisah: fungsi ini dipanggil dari dalam event WebView2,
+    // dan mengubah ukuran webview di dalam event-nya sendiri tidak aman.
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<crate::commands::AppState>();
+        let ui_state = {
+            let mut s = state.session.lock().unwrap_or_else(|e| e.into_inner());
+            s.notice = Some(notice);
+            s.ui_state()
+        };
+        let _ = layout(&app, true);
+        let _ = app.emit_to(UI, "state", ui_state);
+    });
+}
+
+/// Penolakan sertifikat HTTPS tidak valid (NFR-SEC-05).
+///
+/// Tanpa ini WebView2 menampilkan halaman error bawaan yang punya tombol
+/// "Advanced → Continue to site (unsafe)". Di browser ujian pilihan itu tidak
+/// boleh ada, jadi setiap error sertifikat langsung dibatalkan.
+#[cfg(windows)]
+mod certificate {
+    use tauri::{AppHandle, Url, Webview};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_14, COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL,
+    };
+    use webview2_com::ServerCertificateErrorDetectedEventHandler;
+    use windows_core::{Interface, PWSTR};
+
+    use crate::session::Notice;
+
+    pub fn reject_invalid(webview: &Webview, app: AppHandle) {
+        let result = webview.with_webview(move |platform| unsafe {
+            let core = match platform.controller().CoreWebView2() {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::error!(error = %e, "CoreWebView2 tidak tersedia");
+                    return;
+                }
+            };
+            let Ok(core14) = core.cast::<ICoreWebView2_14>() else {
+                // WebView2 Runtime terlalu lama (< 101). Installer memasang versi baru.
+                tracing::error!("WebView2 Runtime terlalu lama: penolakan sertifikat tidak aktif");
+                return;
+            };
+            let handler = ServerCertificateErrorDetectedEventHandler::create(Box::new(
+                move |_sender, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    args.SetAction(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL)?;
+
+                    let mut uri = PWSTR::null();
+                    args.RequestUri(&mut uri)?;
+                    let uri = webview2_com::take_pwstr(uri);
+                    let host = Url::parse(&uri)
+                        .ok()
+                        .and_then(|u| u.host_str().map(str::to_owned))
+                        .unwrap_or_else(|| "situs".into());
+                    tracing::warn!(%host, "sertifikat tidak valid: navigasi dibatalkan");
+                    super::show_notice(&app, Notice::certificate_error(&host));
+                    Ok(())
+                },
+            ));
+            let mut token = 0i64;
+            if let Err(e) = core14.add_ServerCertificateErrorDetected(&handler, &mut token) {
+                tracing::error!(error = %e, "gagal memasang penolakan sertifikat");
+            }
+        });
+        if let Err(e) = result {
+            tracing::error!(error = %e, "gagal mengakses WebView2");
+        }
+    }
 }
 
 fn content_bounds(window: &Window) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f64>)> {

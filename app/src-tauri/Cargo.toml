@@ -18,3 +18,9 @@ url-policy = { workspace = true }
 
 [build-dependencies]
 tauri-build = "2.6.3"
+
+# Akses langsung ke WebView2 untuk hal yang belum disediakan Tauri
+# (mis. menolak sertifikat tidak valid). Versi harus sama dengan yang dipakai wry.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

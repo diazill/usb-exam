@@ -12,6 +12,8 @@
     form: $("password-form"), label: $("password-label"), password: $("password"),
     error: $("error"), submit: $("btn-submit"), cancel: $("btn-cancel"),
     messageActions: $("message-actions"), close: $("btn-close"),
+    noticeActions: $("notice-actions"), retry: $("btn-retry"), noticeQuit: $("btn-notice-quit"),
+    clockWarning: $("clock-warning"),
     back: $("btn-back"), home: $("btn-home"), reload: $("btn-reload"), quit: $("btn-quit"),
     toast: $("toast"), clock: $("clock"), version: $("version")
   };
@@ -25,9 +27,10 @@
     current = state;
     el.version.textContent = state.version;
 
-    var inExam = state.phase === "exam";
-    show(el.toolbar, inExam);
-    show(el.overlay, !inExam);
+    var notice = state.phase === "exam" ? state.notice : null;
+    var toolbarOnly = state.phase === "exam" && !notice;
+    show(el.toolbar, toolbarOnly);
+    show(el.overlay, !toolbarOnly);
 
     show(el.home, state.showHome);
     show(el.reload, state.showReload);
@@ -38,6 +41,21 @@
     el.password.value = "";
     show(el.form, false);
     show(el.messageActions, false);
+    show(el.noticeActions, false);
+
+    // Peringatan jam salah: tampil di layar awal, sebelum siakad gagal dibuka.
+    var warnClock = !!state.clockWarning && (state.phase === "entry_password" || state.phase === "no_config");
+    el.clockWarning.textContent = warnClock ? state.clockWarning : "";
+    show(el.clockWarning, warnClock);
+
+    if (notice) {
+      el.title.textContent = notice.title;
+      el.subtitle.textContent = notice.message;
+      show(el.noticeQuit, state.canQuit);
+      show(el.noticeActions, true);
+      el.retry.focus();
+      return;
+    }
 
     switch (state.phase) {
       case "entry_password":
@@ -107,6 +125,14 @@
     invoke("request_quit").then(render).catch(function (e) { toast(errorText(e)); });
   });
 
+  el.retry.addEventListener("click", function () {
+    invoke("dismiss_notice").then(render).catch(function () {});
+  });
+
+  el.noticeQuit.addEventListener("click", function () {
+    invoke("request_quit").then(render).catch(function (e) { el.subtitle.textContent = errorText(e); });
+  });
+
   [["back", el.back], ["home", el.home], ["reload", el.reload]].forEach(function (pair) {
     pair[1].addEventListener("click", function () {
       invoke("browser_action", { action: pair[0] }).catch(function (e) { toast(errorText(e)); });
@@ -135,5 +161,9 @@
 
   invoke("get_state").then(render).catch(function () {
     render({ phase: "error", message: "UI gagal dimuat.", version: "?", canQuit: true });
+  }).finally(function () {
+    // Beri tahu aplikasi bahwa UI sudah tergambar, supaya jendela ditampilkan
+    // (jendela dibuat tersembunyi agar tidak muncul kotak putih kosong).
+    requestAnimationFrame(function () { invoke("ui_ready").catch(function () {}); });
   });
 })();

@@ -110,3 +110,30 @@ USB_EXAM_REAL_SEB=path/ke/file.seb USB_EXAM_REAL_PASSWORD=... cargo test -p seb-
 Menjalankan aplikasi di Linux butuh `libwebkit2gtk-4.1-dev` (belum terpasang di komputer ini).
 Cek kompilasi untuk Windows dari Linux: `cargo check -p usb-exam --target x86_64-pc-windows-gnu`
 (butuh `x86_64-w64-mingw32-windres` dari paket `mingw-w64`).
+
+## Hasil uji 1 — 22 Desember 2026
+
+Laptop: Windows 10, RAM 2 GB, HDD (di bawah target minimal 4 GB). Dijalankan dengan menyeret `.seb` ke `usb-exam.exe`.
+
+| Poin | Hasil |
+|---|---|
+| Password masuk → siakad layar penuh + bilah alat | ✅ |
+| Login siakad (username/password) | ✅ |
+| Login Google (T1) | ⏳ belum dicoba |
+| CBT → spada | ⏳ belum bisa (tidak ada ujian aktif; sertifikat spada kedaluwarsa) |
+| RAM USB Exam di halaman login siakad | **104 MB** (1 proses aplikasi + 4 proses WebView2) — belum dibandingkan SEB |
+| Kondisi laptop saat uji | Memory 88%, Disk 100% (Windows Defender memindai file baru) |
+
+Temuan dan perbaikan:
+
+1. **Layar putih beberapa detik sebelum kotak password** — WebView2 lambat menyala di RAM 2 GB + HDD.
+   → Jendela kini dibuat tersembunyi dan baru tampil saat UI siap (cadangan: tampil setelah 15 detik).
+2. **Jam laptop mundur (23 Juli 2026) → siakad ditolak "Your clock is behind"**, dan halaman error bawaan
+   WebView2 punya tombol *Advanced* untuk melewati peringatan.
+   → Error sertifikat kini **selalu dibatalkan** (tanpa pilihan melewati) dan diganti layar
+   "Koneksi tidak aman" berbahasa Indonesia dengan tombol *Coba lagi*.
+   → Jam yang mundur dideteksi (lebih awal dari waktu build) dan diperingatkan di layar password masuk.
+3. Alt+Tab ke aplikasi lain masih bisa — sesuai rencana, diblokir di Tahap 2.
+
+Yang perlu dicoba berikutnya: klik tombol **Google** di halaman login siakad (T1), dan uji ulang dengan jam laptop yang salah
+untuk melihat layar "Koneksi tidak aman".

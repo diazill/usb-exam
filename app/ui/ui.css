@@ -89,6 +89,13 @@ input[type="password"] {
 }
 input[type="password"]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .error { color: var(--danger); min-height: 1.4em; margin: 8px 0 0; }
+.card p.warning {
+  color: #7a4b00;
+  background: #fff4dc;
+  border: 1px solid #f0c36d;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
 .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .card button {
   font: inherit;

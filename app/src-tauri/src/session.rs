@@ -38,6 +38,35 @@ pub struct UiState {
     pub show_home: bool,
     pub show_time: bool,
     pub version: &'static str,
+    /// Peringatan jam laptop salah (ditampilkan di layar password).
+    pub clock_warning: Option<String>,
+    /// Pemberitahuan layar penuh selama ujian (mis. sertifikat tidak valid).
+    pub notice: Option<Notice>,
+}
+
+/// Pemberitahuan yang menutupi halaman ujian sampai pengguna menekan "Coba lagi".
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    pub title: String,
+    pub message: String,
+}
+
+impl Notice {
+    /// Sertifikat HTTPS ditolak. Tidak ada pilihan untuk melewatinya (NFR-SEC-05).
+    pub fn certificate_error(host: &str) -> Self {
+        let message = match crate::clock::warning() {
+            Some(clock) => clock,
+            None => format!(
+                "Koneksi ke {host} tidak aman (sertifikat tidak valid), jadi halaman tidak dibuka. \
+                 Laporkan ke pengawas atau tim IT."
+            ),
+        };
+        Self {
+            title: "Koneksi tidak aman".into(),
+            message,
+        }
+    }
 }
 
 /// Config yang sudah dibuka dan siap dipakai browser.
@@ -52,6 +81,7 @@ pub struct Session {
     sealed: Option<Sealed>,
     pub active: Option<Arc<ActiveExam>>,
     pub wrong_attempts: u32,
+    pub notice: Option<Notice>,
 }
 
 impl Session {
@@ -63,6 +93,7 @@ impl Session {
             sealed: None,
             active: None,
             wrong_attempts: 0,
+            notice: None,
         };
         let Some(path) = path else { return s };
 
@@ -159,6 +190,13 @@ impl Session {
             show_home: settings.is_some_and(|s| s.browser.show_back_to_start_button),
             show_time: settings.is_none_or(|s| s.browser.show_time),
             version: env!("CARGO_PKG_VERSION"),
+            clock_warning: crate::clock::warning(),
+            notice: self.notice.clone(),
         }
+    }
+
+    /// Apakah webview UI harus menutupi seluruh jendela.
+    pub fn needs_overlay(&self) -> bool {
+        self.phase != Phase::Exam || self.notice.is_some()
     }
 }

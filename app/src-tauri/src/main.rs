@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod clock;
 mod commands;
 mod session;
 
@@ -82,6 +83,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::ui_ready,
+            commands::dismiss_notice,
             commands::submit_entry_password,
             commands::request_quit,
             commands::cancel_quit,
@@ -114,7 +117,7 @@ fn main() {
                     let overlay = {
                         let state = resize_handle.state::<AppState>();
                         let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
-                        s.phase != Phase::Exam
+                        s.needs_overlay()
                     };
                     let _ = browser::layout(&resize_handle, overlay);
                 }

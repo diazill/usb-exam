@@ -44,6 +44,36 @@ pub fn get_state(webview: Webview, state: State<'_, AppState>) -> Result<UiState
     Ok(lock(&state).ui_state())
 }
 
+/// UI lokal sudah tampil: jendela boleh ditampilkan (lihat `browser::create_window`).
+#[tauri::command]
+pub fn ui_ready(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    only_ui(&webview)?;
+    let overlay = lock(&state).needs_overlay();
+    browser::show_window(&app, overlay).map_err(|e| e.to_string())
+}
+
+/// Menutup pemberitahuan (mis. sertifikat tidak valid) dan memuat ulang halaman.
+#[tauri::command]
+pub fn dismiss_notice(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let mut s = lock(&state);
+    if s.notice.take().is_some() && s.phase == Phase::Exam {
+        browser::layout(&app, false).map_err(|e| e.to_string())?;
+        if let Some(content) = app.get_webview(CONTENT) {
+            let _ = content.eval("window.location.reload()");
+        }
+    }
+    Ok(s.ui_state())
+}
+
 #[tauri::command]
 pub async fn submit_entry_password(
     app: AppHandle,
@@ -129,7 +159,7 @@ pub fn cancel_quit(
     let mut s = lock(&state);
     if s.phase == Phase::QuitPassword {
         s.phase = Phase::Exam;
-        browser::layout(&app, false).map_err(|e| e.to_string())?;
+        browser::layout(&app, s.needs_overlay()).map_err(|e| e.to_string())?;
     }
     Ok(s.ui_state())
 }

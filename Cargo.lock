@@ -3814,6 +3814,8 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url-policy",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

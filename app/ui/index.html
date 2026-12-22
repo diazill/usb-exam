@@ -25,6 +25,7 @@
     <section class="card">
       <h1 id="title">USB Exam</h1>
       <p id="subtitle"></p>
+      <p id="clock-warning" class="warning" role="alert" hidden></p>
 
       <form id="password-form" hidden autocomplete="off">
         <label for="password" id="password-label">Password</label>
@@ -38,6 +39,11 @@
 
       <div id="message-actions" class="row" hidden>
         <button id="btn-close" type="button" class="secondary">Tutup</button>
+      </div>
+
+      <div id="notice-actions" class="row" hidden>
+        <button id="btn-notice-quit" type="button" class="secondary">Keluar</button>
+        <button id="btn-retry" type="button">Coba lagi</button>
       </div>
 
       <p class="version">versi <span id="version"></span></p>
