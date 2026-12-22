@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>USB Exam</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <!-- Bilah alat (fase "exam") -->
+  <header id="toolbar" hidden>
+    <span class="brand">USB Exam</span>
+    <div class="actions">
+      <button id="btn-back" type="button" title="Kembali">◀ Kembali</button>
+      <button id="btn-home" type="button" title="Halaman awal" hidden>⌂ Beranda</button>
+      <button id="btn-reload" type="button" title="Muat ulang" hidden>⟳ Muat ulang</button>
+    </div>
+    <span id="toast" role="status" aria-live="polite"></span>
+    <span id="clock" hidden></span>
+    <button id="btn-quit" type="button" class="danger" hidden>Keluar</button>
+  </header>
+
+  <!-- Layar penuh: password masuk / keluar / pesan -->
+  <main id="overlay" hidden>
+    <section class="card">
+      <h1 id="title">USB Exam</h1>
+      <p id="subtitle"></p>
+
+      <form id="password-form" hidden autocomplete="off">
+        <label for="password" id="password-label">Password</label>
+        <input id="password" type="password" autocomplete="off" spellcheck="false" required>
+        <p id="error" class="error" role="alert"></p>
+        <div class="row">
+          <button id="btn-cancel" type="button" class="secondary">Batal</button>
+          <button id="btn-submit" type="submit">Lanjut</button>
+        </div>
+      </form>
+
+      <div id="message-actions" class="row" hidden>
+        <button id="btn-close" type="button" class="secondary">Tutup</button>
+      </div>
+
+      <p class="version">versi <span id="version"></span></p>
+    </section>
+  </main>
+
+  <script src="ui.js"></script>
+</body>
+</html>

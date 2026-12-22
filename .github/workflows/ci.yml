@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "tahap-*/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Logika murni (config, filter alamat, kunci): dites di Linux dan Windows.
+  test:
+    name: Tes (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all -- --check
+      - name: Clippy (crate)
+        run: cargo clippy -p seb-config -p url-policy -p exam-key --all-targets -- -D warnings
+      - name: Tes
+        run: cargo test -p seb-config -p url-policy -p exam-key
+
+  # Aplikasi Windows + installer NSIS (belum ditandatangani).
+  windows-app:
+    name: Build aplikasi Windows (x64)
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (aplikasi)
+        run: cargo clippy -p usb-exam -- -D warnings
+      - name: Pasang Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Build
+        working-directory: app/src-tauri
+        run: cargo tauri build --bundles nsis
+      - name: Unggah hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: usb-exam-windows-x64-${{ github.sha }}
+          path: |
+            target/release/usb-exam.exe
+            target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14

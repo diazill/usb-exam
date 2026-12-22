@@ -1,0 +1,24 @@
+[package]
+name = "seb-config"
+description = "Membaca file konfigurasi Safe Exam Browser (.seb)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aes = "0.8.4"
+cbc = { version = "0.1.2", features = ["alloc"] }
+flate2 = "1.1.11"
+getrandom = "0.3.4"
+hex = "0.4.3"
+hmac = "0.12.1"
+pbkdf2 = "0.12.2"
+plist = "1.7.4"
+sha1 = "0.10.7"
+sha2 = "0.10.9"
+thiserror = "2.0.21"
+zeroize = { version = "1.8.2", features = ["derive"] }
+
+[dev-dependencies]
+flate2 = "1.1.11"

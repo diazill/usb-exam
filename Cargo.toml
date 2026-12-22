@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/seb-config",
+    "crates/exam-key",
+    "crates/url-policy",
+    "app/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.82"
+
+[workspace.dependencies]
+seb-config = { path = "crates/seb-config" }
+url-policy = { path = "crates/url-policy" }
+
+[profile.release]
+# Ukuran kecil untuk laptop low-end (NFR-PRF-01)
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind" # perlu unwind supaya panic hook bisa menjalankan pemulihan

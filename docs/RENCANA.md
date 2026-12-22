@@ -1,0 +1,149 @@
+# Rencana USB Exam
+
+Terakhir diperbarui: 22 Desember 2026
+
+## 1. Latar belakang
+
+- SEB versi Windows berat di laptop low-end karena membawa Chromium sendiri (CefSharp).
+- Pengguna Mac sedikit → **Mac tetap pakai SEB asli** (sudah ringan, memakai mesin Safari).
+- Pengguna Windows memakai **USB Exam**, dengan file `.seb` yang sama.
+
+## 2. Target perangkat
+
+| Kelompok | Spek | Status |
+|---|---|---|
+| Patokan utama | Win 11, RAM 4 GB, HDD | Didukung |
+| Mayoritas | Win 11, RAM 4 GB, SSD | Didukung |
+| Win 10 | 22H2, RAM ≥ 4 GB | Didukung |
+| Windows ARM | Snapdragon | Opsional |
+| MacBook | — | SEB asli |
+| RAM 2 GB / Win 7 | — | Tidak didukung (pakai komputer lab) |
+
+## 3. Alur ujian (yang dipakai sekarang)
+
+```
+1. Pengawas klik file config (.seb) & ketik password MASUK   (anti-joki)
+2. Siakad terbuka → mahasiswa login (email Google kampus)    → cek lunas & absensi
+3. Menu CBT di siakad → pilih mata kuliah → link ke spada
+4. Spada terbuka (jendela yang sama) → login spada
+5. Pilih ujian → masukkan passcode soal (per mata kuliah)
+6. Mengerjakan
+7. Selesai → password KELUAR → laptop kembali normal
+```
+
+- Satu config per hari, berlaku untuk beberapa mata kuliah.
+- Password masuk & keluar per hari (dari tabel jadwal).
+- Siakad: milik vendor. Spada: Moodle 4.5+, dikelola tim IT kampus.
+
+## 4. Teknologi
+
+| Bagian | Pilihan |
+|---|---|
+| Bahasa | Rust |
+| Kerangka | Tauri v2 (installer, updater, single-instance, asosiasi file `.seb`) |
+| Mesin browser | WebView2 (Edge bawaan Windows) |
+| API Windows | crate `windows` |
+| Build & rilis | GitHub Actions + SignPath Foundation (code signing gratis, wajib open source) |
+| Lisensi | MIT atau Apache 2.0 (belum diputuskan) |
+| Panel admin (opsional) | Belum diputuskan: framework web Rust (mis. Loco) atau Laravel PHP. Dibutuhkan sekitar Tahap 5. Lihat PRD 7.8. |
+
+Catatan: framework web (Laravel PHP maupun framework Rust bergaya Laravel) hanya untuk panel di server.
+Browser ujian di laptop tetap **Rust + Tauri**. Tampilan di dalam aplikasi (kotak password, layar terkunci) ditulis dengan HTML/CSS/JS.
+
+## 5. Susunan kode (rencana)
+
+```
+usb-exam/
+├── app/            aplikasi utama (Tauri): jendela, browser, alur ujian
+├── seb-config/     membaca file .seb (gzip → prefix → RNCryptor v3 → gzip → plist)
+├── lockdown-win/   semua pengunci Windows
+├── exam-key/       kunci yang dikirim ke spada (Browser Exam Key)
+├── docs/
+└── private/        file sensitif, tidak masuk git
+```
+
+## 6. Fitur
+
+### A. Membuka config
+- USB Exam terdaftar sebagai pembuka file `.seb` di Windows.
+- Muncul kotak **password masuk** → dekripsi config (lihat [CONFIG-SEB.md](CONFIG-SEB.md)).
+- Password salah → ditolak.
+
+### B. Browser
+- Layar penuh, tanpa kolom alamat.
+- **Satu jendela saja**: link yang minta jendela/tab baru (mis. link CBT siakad → spada) dibuka di jendela yang sama.
+- Hanya alamat yang diizinkan: siakad, spada, login Google (`accounts.google.com` dll.), dan alamat pendukung (gambar, font).
+- Profil browser sementara, dihapus saat keluar.
+- Klik kanan, F12/devtools, print, download dimatikan.
+
+### C. Pengunci Windows
+
+| Fitur | Cara | Catatan |
+|---|---|---|
+| Blokir Alt+Tab, Win, Alt+F4, Esc, F1–F12, PrintScreen | keyboard hook (`WH_KEYBOARD_LL`) | perlu code signing agar tidak dicurigai antivirus |
+| Taskbar disembunyikan, jendela selalu di atas | API jendela | |
+| Anti screenshot / rekam layar | `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` | Win 10 2004+ |
+| Menu Ctrl+Alt+Del | registry kebijakan per pengguna (HKCU), **dicatat & dipulihkan** | pulih juga setelah crash |
+| Aplikasi terlarang | cek proses tiap 2–3 detik, daftar dari `prohibitedProcesses` di `.seb` | layar terkunci sampai ditutup |
+| Mesin virtual | tanda hypervisor (CPUID), info BIOS | |
+| Remote desktop | `SM_REMOTESESSION` | |
+| Hanya 1 monitor | hitung monitor | |
+| Clipboard | dikosongkan saat mulai, isi dari luar diblokir | |
+| Desktop terpisah | `CreateDesktop` | **risiko**: perlu dites stabil dengan WebView2 |
+
+### D. Keluar
+- Password keluar dicocokkan dengan `hashedQuitPassword` (SHA-256) di `.seb`.
+- Link "Quit" dari spada (opsional).
+- Semua pengaturan Windows dikembalikan.
+
+### E. Integrasi spada
+- Kuis Moodle: "Require Safe Exam Browser: **Use SEB client config**" + daftar **Allowed browser exam keys** (kunci USB Exam + kunci SEB Mac).
+- Chrome biasa ditolak walau tahu passcode.
+- Tahap lanjut (opsional): Config Key sesuai protokol SEB.
+
+## 7. Optimasi laptop 4 GB + HDD
+
+- WebView2: `--renderer-process-limit=1`, matikan fitur latar belakang.
+- Cache & log minimal.
+- Cek proses tiap 2–3 detik.
+- Cek sisa RAM saat mulai, peringatkan jika kurang.
+- Target: program < 10 MB, terbuka < 5 detik di HDD, RAM jauh di bawah SEB (angka pasti setelah pengukuran Tahap 1).
+
+## 8. Tahapan
+
+| Tahap | Isi | Kriteria lulus | Perkiraan |
+|---|---|---|---|
+| 1. Uji coba | **Tes login Google di WebView2 (paling awal)**, layar penuh, baca `.seb` + password masuk, siakad → CBT → spada satu jendela, password keluar | Login Google tidak ditolak; alur jalan; RAM & waktu buka dibandingkan SEB di Win 11 4 GB HDD | 1–2 minggu |
+| 2. Pengunci dasar | tombol, anti screenshot, aplikasi terlarang, monitor, VM, remote | Tim IT mencoba "curang" dan gagal | 2–3 minggu |
+| 3. Pengunci lanjutan | Ctrl+Alt+Del + pemulihan, clipboard, desktop terpisah | Tes crash: pengaturan Windows pulih | 2 minggu |
+| 4. Integrasi spada | Browser Exam Key, Quit link | Kuis menolak Chrome, menerima USB Exam & SEB Mac | 1–2 minggu |
+| 5. Distribusi | installer per pengguna, update otomatis, SignPath, panduan bergambar | Mahasiswa bisa pasang sendiri | 2–3 minggu |
+| 6. Uji coba ujian | satu kelas | Tidak ada laptop bermasalah | 1 minggu |
+
+**Setelah Tahap 1: keputusan lanjut/berhenti.** Kalau Google menolak login atau penghematan kecil, berhenti dan evaluasi.
+
+## 9. Laptop uji
+
+- Win 11, 4 GB, HDD (patokan)
+- Win 11, 4 GB, SSD
+- Win 10 22H2
+- Windows ARM (jika ada)
+- MacBook + SEB asli
+
+## 10. Risiko
+
+1. **Google menolak login di WebView2** ("This browser or app may not be secure") → dites pertama kali.
+2. WebView2 tidak stabil di desktop terpisah → cadangan: layar penuh + taskbar disembunyikan.
+3. Antivirus salah deteksi (keyboard hook) → SignPath + lapor ke Microsoft.
+4. Win 10 tanpa WebView2 → installer memasang runtime.
+5. Mahasiswa membongkar aplikasi → tidak ada yang 100% aman; tetap pengawas + kunci diganti per ujian.
+6. Pemulihan pengaturan Windows gagal → tes paling ketat.
+7. File `.seb` juga dibuka SEB asli jika terpasang di laptop yang sama → installer mendeteksi dan menyarankan pilih satu.
+
+## 11. Keputusan yang belum diambil
+
+- [ ] Nama aplikasi final (sementara: USB Exam)
+- [ ] Lisensi: MIT atau Apache 2.0
+- [ ] Anggota tim & siapa yang bisa Rust
+- [ ] Minimal Windows 10 22H2?
+- [ ] Laptop Win 11 4 GB HDD khusus untuk tes

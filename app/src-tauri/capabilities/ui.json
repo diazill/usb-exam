@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ui-lokal",
+  "description": "Hanya webview UI lokal (label 'ui') yang boleh memanggil perintah aplikasi. Webview konten (siakad/spada) TIDAK diberi izin apa pun (ARSITEKTUR 5.2).",
+  "webviews": ["ui"],
+  "permissions": ["core:event:default"]
+}

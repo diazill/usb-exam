@@ -1,0 +1,112 @@
+# Tahap 1 — Pondasi + uji coba
+
+Status: **kode selesai, belum dites di Windows.**
+
+## Yang sudah dibuat
+
+| Bagian | Isi | Status |
+|---|---|---|
+| `crates/seb-config` | Membuka `.seb` (plnd/pswd/pwcc), membaca pengaturan PRD Lampiran A, cek password keluar, alat `seb-inspect` | ✅ 14 tes lulus; config ujian asli berhasil dibuka |
+| `crates/url-policy` | Filter alamat (wildcard & regex SEB, blokir menang, hanya https) | ✅ 7 tes lulus |
+| `crates/exam-key` | Browser Exam Key + header untuk Moodle (dipakai Tahap 4) | ✅ 5 tes lulus |
+| `app/` | Aplikasi Tauri: password masuk → siakad layar penuh → bilah alat → password keluar | ✅ lolos cek kompilasi & clippy untuk Windows, **belum dijalankan** |
+| `.github/workflows/ci.yml` | Tes di Linux + Windows, build `.exe` + installer NSIS | Belum dijalankan (repo belum di GitHub) |
+
+Kebutuhan PRD yang dicakup: FR-CFG-01..05, FR-BRW-01..07, FR-EXT-01.
+**Belum ada pengunci Windows** (tombol, screenshot, aplikasi terlarang, dll.) — itu Tahap 2–3.
+
+## Cara mendapatkan file `.exe`
+
+1. Buat repo di GitHub dan push branch ini.
+2. Buka tab **Actions** → workflow **CI** → unduh artefak `usb-exam-windows-x64-...`.
+3. Isinya: `usb-exam.exe` (langsung jalan) dan installer `USB Exam_0.1.0_x64-setup.exe`.
+
+> Installer belum ditandatangani. Windows akan menampilkan SmartScreen: klik **More info → Run anyway**.
+
+## Cara menjalankan untuk tes
+
+```bat
+:: Mode jendela biasa (lebih mudah saat tes)
+usb-exam.exe "C:\path\ujian.seb" --windowed
+
+:: Mode ujian (layar penuh)
+usb-exam.exe "C:\path\ujian.seb"
+```
+
+Atau pasang lewat installer, lalu klik dua kali file `.seb`.
+
+Variabel lingkungan untuk eksperimen (set di `cmd` sebelum menjalankan):
+
+| Variabel | Fungsi |
+|---|---|
+| `USB_EXAM_LOG=debug` | Log lebih rinci di konsol (build debug) |
+| `USB_EXAM_USER_AGENT=...` | Ganti user agent (untuk T1 jika Google menolak) |
+| `USB_EXAM_WEBVIEW_ARGS=...` | Argumen WebView2 tambahan (untuk eksperimen hemat RAM), mis. `--renderer-process-limit=1` |
+
+## Checklist uji
+
+Catat hasil di tabel bawah untuk setiap laptop uji.
+
+### A. Gerbang keputusan (wajib lulus)
+
+- [ ] **T1 — Login Google**: login siakad dengan akun Google kampus berhasil (tidak muncul "This browser or app may not be secure").
+  - Jika gagal: catat pesan persisnya, lalu coba lagi dengan `USB_EXAM_USER_AGENT` berisi user agent Edge terbaru.
+  - Perhatikan juga apakah login Google memakai **popup**. USB Exam mengubah popup menjadi halaman di jendela yang sama; jika login jadi macet, catat.
+- [ ] **T3 — RAM**: bandingkan dengan SEB (lihat bagian C).
+
+### B. Fungsi
+
+- [ ] Klik file `.seb` → muncul kotak **password masuk**
+- [ ] Password salah → pesan "Password salah." dan tetap di kotak password
+- [ ] Password benar → siakad terbuka, bilah alat biru di atas
+- [ ] Menu CBT → link ke spada terbuka **di jendela yang sama** (bukan jendela baru)
+- [ ] Login spada, buka kuis, masukkan passcode, kerjakan soal
+- [ ] Tombol Kembali / Beranda / Muat ulang berfungsi
+- [ ] Klik kanan dan unduhan sesuai config (cek dengan `seb-inspect --raw`: `enableRightMouse`, `allowDownloads`)
+- [ ] Alamat di luar filter (jika filter aktif) diblokir dengan pesan di bilah alat
+- [ ] **Keluar** → kotak password keluar → password salah ditolak, benar menutup aplikasi
+- [ ] Tombol X / Alt+F4 tidak menutup jendela selama ujian (Alt+F4 baru benar-benar diblokir di Tahap 2)
+- [ ] Membuka USB Exam kedua kali saat sudah berjalan → tidak membuka jendela baru
+- [ ] Setelah keluar, buka lagi → harus login ulang (cookie terhapus)
+
+### C. Pengukuran (Win 11, RAM 4 GB, HDD)
+
+Ukur **SEB asli** dan **USB Exam** dengan config & alur yang sama, laptop baru dinyalakan ulang.
+
+| Ukuran | Cara | SEB | USB Exam |
+|---|---|---|---|
+| Waktu dari klik config sampai siakad tampil | stopwatch | | |
+| RAM saat halaman kuis spada terbuka | Task Manager → Details: jumlahkan `usb-exam.exe` + semua `msedgewebview2.exe` (atau SEB + proses CEF-nya) | | |
+| CPU saat diam 1 menit di halaman kuis | Task Manager | | |
+| Kelancaran pindah soal | subjektif (lancar / agak lambat / macet) | | |
+
+Ulangi pengukuran RAM USB Exam dengan `USB_EXAM_WEBVIEW_ARGS=--renderer-process-limit=1` untuk melihat pengaruhnya.
+
+### D. Hasil per laptop
+
+| Laptop | Windows | T1 Google | Fungsi (B) | RAM USB Exam / SEB | Catatan |
+|---|---|---|---|---|---|
+| | | | | | |
+
+## Hal yang belum pasti (dicek saat uji)
+
+- **Multi-webview Tauri** (fitur `unstable`): bilah alat dan halaman ujian dalam satu jendela. Jika tampilan aneh (bilah alat hilang, halaman menutupi bilah alat), catat — cadangannya bilah alat sebagai jendela terpisah (ARSITEKTUR T2).
+- **Login Google lewat popup** (lihat A).
+- Profil browser dihapus saat keluar; jika file masih terkunci, dihapus saat aplikasi dibuka berikutnya.
+
+## Pengembangan di Linux
+
+```bash
+# Tes semua crate logika
+cargo test -p seb-config -p url-policy -p exam-key
+
+# Lihat isi config (.seb)
+cargo run -p seb-config --bin seb-inspect -- "path/ke/file.seb"
+
+# Tes dengan config ujian asli (tidak ada di git)
+USB_EXAM_REAL_SEB=path/ke/file.seb USB_EXAM_REAL_PASSWORD=... cargo test -p seb-config -- --ignored
+```
+
+Menjalankan aplikasi di Linux butuh `libwebkit2gtk-4.1-dev` (belum terpasang di komputer ini).
+Cek kompilasi untuk Windows dari Linux: `cargo check -p usb-exam --target x86_64-pc-windows-gnu`
+(butuh `x86_64-w64-mingw32-windres` dari paket `mingw-w64`).

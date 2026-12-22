@@ -1,0 +1,11 @@
+# File sensitif: config ujian, password, hasil dekripsi
+private/
+*.seb
+
+# Rust / Tauri
+target/
+node_modules/
+dist/
+
+# File buatan Tauri
+app/src-tauri/gen/

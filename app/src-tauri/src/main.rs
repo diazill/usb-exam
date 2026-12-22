@@ -1,0 +1,150 @@
+// Tanpa jendela konsol di build rilis Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod browser;
+mod commands;
+mod session;
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::{Manager, RunEvent, WindowEvent};
+
+use browser::LaunchOptions;
+use commands::AppState;
+use session::{Phase, Session};
+
+/// Argumen baris perintah.
+/// - `<file.seb>`   : dikirim Windows saat file .seb diklik (asosiasi file)
+/// - `--windowed`   : jendela biasa, untuk pengembangan
+struct Args {
+    config: Option<PathBuf>,
+    windowed: bool,
+}
+
+fn parse_args() -> Args {
+    let mut config = None;
+    let mut windowed = false;
+    for a in std::env::args_os().skip(1) {
+        match a.to_str() {
+            Some("--windowed") => windowed = true,
+            Some(s) if s.starts_with("--") => tracing::warn!(arg = s, "argumen tidak dikenal"),
+            _ if config.is_none() => config = Some(PathBuf::from(a)),
+            _ => {}
+        }
+    }
+    Args { config, windowed }
+}
+
+fn init_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_env("USB_EXAM_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .init();
+}
+
+fn main() {
+    init_logging();
+    let args = parse_args();
+    let options = LaunchOptions {
+        windowed: args.windowed,
+        extra_browser_args: std::env::var("USB_EXAM_WEBVIEW_ARGS").ok(),
+        user_agent_override: std::env::var("USB_EXAM_USER_AGENT")
+            .ok()
+            .filter(|s| !s.trim().is_empty()),
+    };
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        windowed = options.windowed,
+        "USB Exam mulai"
+    );
+
+    // Profil browser TIDAK dihapus di sini: jika USB Exam sudah berjalan,
+    // instance kedua ini akan dihentikan plugin single-instance, dan menghapus
+    // profil sekarang akan merusak sesi ujian yang sedang berjalan.
+    let session = Session::from_path(args.config);
+    let start_phase = session.phase;
+
+    let app = tauri::Builder::default()
+        // FR-CFG-05: hanya satu USB Exam berjalan. Instance kedua cukup
+        // memunculkan jendela yang sudah ada.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            tracing::info!("USB Exam sudah berjalan; instance kedua diabaikan");
+            if let Some(w) = app.get_window(browser::WINDOW) {
+                let _ = w.set_focus();
+            }
+        }))
+        .manage(AppState {
+            session: Mutex::new(session),
+            options: options.clone(),
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_state,
+            commands::submit_entry_password,
+            commands::request_quit,
+            commands::cancel_quit,
+            commands::submit_quit_password,
+            commands::browser_action,
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            // Di sini dipastikan hanya instance pertama yang berjalan.
+            browser::wipe_profile();
+            let window = browser::create_window(&handle, &options)?;
+
+            // Config tanpa password: langsung buat webview konten.
+            if start_phase == Phase::Exam {
+                let state = handle.state::<AppState>();
+                let active = state
+                    .session
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .active
+                    .clone();
+                if let Some(active) = active {
+                    browser::create_content(&handle, active, &options)?;
+                }
+            }
+
+            let resize_handle = handle.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
+                    let overlay = {
+                        let state = resize_handle.state::<AppState>();
+                        let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
+                        s.phase != Phase::Exam
+                    };
+                    let _ = browser::layout(&resize_handle, overlay);
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("gagal menyiapkan aplikasi");
+
+    app.run(|app, event| match event {
+        // Jendela tidak boleh ditutup dengan tombol X / Alt+F4 selama ujian.
+        RunEvent::WindowEvent {
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } => {
+            let state = app.state::<AppState>();
+            let phase = state
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .phase;
+            if matches!(phase, Phase::Exam | Phase::QuitPassword) {
+                tracing::info!("upaya menutup jendela diabaikan");
+                api.prevent_close();
+            }
+        }
+        RunEvent::Exit => {
+            browser::wipe_profile();
+            tracing::info!("USB Exam selesai");
+        }
+        _ => {}
+    });
+}
