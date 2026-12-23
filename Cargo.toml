@@ -4,6 +4,8 @@ members = [
     "crates/seb-config",
     "crates/exam-key",
     "crates/url-policy",
+    "crates/baasi-code",
+    "crates/lockdown",
     "app/src-tauri",
 ]
 
@@ -16,6 +18,8 @@ rust-version = "1.82"
 [workspace.dependencies]
 seb-config = { path = "crates/seb-config" }
 url-policy = { path = "crates/url-policy" }
+baasi-code = { path = "crates/baasi-code" }
+lockdown = { path = "crates/lockdown" }
 
 [profile.release]
 # Ukuran kecil untuk laptop low-end (NFR-PRF-01)
@@ -24,3 +28,11 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "unwind" # perlu unwind supaya panic hook bisa menjalankan pemulihan
+
+# PBKDF2 di tes (mode debug) sangat lambat tanpa optimasi.
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3

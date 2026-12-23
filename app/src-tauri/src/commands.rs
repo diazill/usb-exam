@@ -4,17 +4,48 @@
 //! 1. Capability `ui-lokal` hanya diberikan ke webview `ui`.
 //! 2. Setiap perintah juga mengecek label webview pemanggil.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State, Url, Webview};
 
-use crate::browser::{self, LaunchOptions, CONTENT, UI};
-use crate::session::{Phase, Session, UiState};
+use crate::browser::{self, LaunchOptions, CONTENT, UI, WINDOW};
+use crate::guard::{self, Checker};
+use crate::session::{ActiveExam, Block, Phase, Session, UiState};
 
 pub struct AppState {
     pub session: Mutex<Session>,
     pub options: LaunchOptions,
+    /// Diisi saat ujian dimulai (setelah password masuk benar).
+    pub checker: OnceLock<Arc<Checker>>,
+}
+
+/// Memasang pengunci lalu membuka halaman ujian.
+/// Jika browser gagal dibuka, pengunci dilepas lagi dan fase menjadi Error.
+pub fn start_exam(
+    app: &AppHandle,
+    state: &AppState,
+    active: Arc<ActiveExam>,
+) -> Result<(), String> {
+    let checker = guard::engage(app, &active, &state.options);
+    let _ = state.checker.set(checker);
+    let overlay = lock(state).needs_overlay();
+    if let Err(e) = browser::create_content(app, active, &state.options, overlay) {
+        tracing::error!(error = %e, "gagal membuat webview konten");
+        guard::release();
+        if let Some(w) = app.get_window(WINDOW) {
+            let _ = w.set_always_on_top(false);
+        }
+        let msg = "Browser ujian gagal dibuka. Hubungi tim IT.".to_string();
+        let mut s = lock(state);
+        s.phase = Phase::Error;
+        s.message = Some(msg.clone());
+        s.block = None;
+        let _ = browser::layout(app, true);
+        push_state(app, &s);
+        return Err(msg);
+    }
+    Ok(())
 }
 
 fn only_ui(webview: &Webview) -> Result<(), String> {
@@ -93,16 +124,7 @@ pub async fn submit_entry_password(
 
     match result {
         Ok(Some(active)) => {
-            if let Err(e) = browser::create_content(&app, active, &state.options) {
-                tracing::error!(error = %e, "gagal membuat webview konten");
-                let msg = "Browser ujian gagal dibuka. Hubungi tim IT.".to_string();
-                let mut s = lock(&state);
-                s.phase = Phase::Error;
-                s.message = Some(msg.clone());
-                let _ = browser::layout(&app, true);
-                push_state(&app, &s);
-                return Err(msg);
-            }
+            start_exam(&app, &state, active)?;
             let s = lock(&state);
             Ok(s.ui_state())
         }
@@ -229,6 +251,91 @@ pub fn browser_action(
         _ => return Err("Aksi tidak dikenal.".into()),
     }
     .map_err(|e| e.to_string())
+}
+
+/// Memeriksa ulang setelah tombol di layar kunci, lalu mengembalikan keadaan terbaru.
+fn recheck(app: &AppHandle, state: &AppState) -> UiState {
+    if let Some(checker) = state.checker.get() {
+        guard::check_now(app, checker);
+    }
+    let s = lock(state);
+    let _ = browser::layout(app, s.needs_overlay());
+    s.ui_state()
+}
+
+/// Kode buka dari BAASI untuk layar yang tidak bisa diperiksa.
+#[tauri::command]
+pub async fn submit_baasi_code(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    code: String,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let result = {
+        let mut s = lock(&state);
+        let active = s.active.clone().ok_or("Ujian belum dimulai.")?;
+        guard::verify_baasi(&mut s, &active, &code)
+    };
+    match result {
+        Ok(()) => Ok(recheck(&app, &state)),
+        Err(msg) => {
+            tokio_sleep(Duration::from_millis(1000)).await;
+            push_state(&app, &lock(&state));
+            Err(msg)
+        }
+    }
+}
+
+/// Tombol "Tutup aplikasi" di layar kunci aplikasi terlarang.
+#[tauri::command]
+pub async fn close_prohibited(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let pids = {
+        let s = lock(&state);
+        if !matches!(s.block, Some(Block::Processes { .. })) {
+            return Ok(s.ui_state());
+        }
+        s.guard.prohibited_pids.clone()
+    };
+    let failed = guard::close_prohibited(&pids);
+    tracing::info!(
+        total = pids.len(),
+        gagal = failed,
+        "menutup aplikasi terlarang"
+    );
+    tokio_sleep(Duration::from_millis(700)).await;
+    let ui = recheck(&app, &state);
+    if ui.block.is_some() && failed > 0 {
+        return Err(
+            "Sebagian aplikasi tidak bisa ditutup otomatis. Minta pengawas memasukkan \
+             password keluar, tutup aplikasinya, lalu buka ujian lagi."
+                .into(),
+        );
+    }
+    Ok(ui)
+}
+
+/// Tombol "Pakai layar laptop saja" (Windows+P → PC screen only).
+#[tauri::command]
+pub async fn use_laptop_screen(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let ok = guard::use_internal_display();
+    // Windows butuh waktu untuk mengganti tampilan.
+    tokio_sleep(Duration::from_millis(2000)).await;
+    let ui = recheck(&app, &state);
+    if !ok && ui.block.is_some() {
+        return Err("Tampilan tidak bisa diubah otomatis. Cabut kabel monitor/proyektor.".into());
+    }
+    Ok(ui)
 }
 
 /// Tidur tanpa memblokir thread (perintah async Tauri berjalan di runtime tokio).

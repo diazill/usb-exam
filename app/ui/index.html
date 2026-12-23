@@ -46,6 +46,28 @@
         <button id="btn-retry" type="button">Coba lagi</button>
       </div>
 
+      <!-- Layar kunci (aplikasi terlarang, layar, VM, remote) -->
+      <div id="block" hidden>
+        <ul id="block-list"></ul>
+        <div id="laptop-code-wrap" class="code-box" hidden>
+          <span>Kode laptop</span>
+          <strong id="laptop-code"></strong>
+        </div>
+        <form id="baasi-form" hidden autocomplete="off">
+          <label for="baasi-code">Kode buka dari BAASI</label>
+          <input id="baasi-code" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="9" required>
+          <div class="row">
+            <button id="btn-baasi" type="submit">Buka</button>
+          </div>
+        </form>
+        <p id="block-error" class="error" role="alert"></p>
+        <p class="hint">Ujian lanjut otomatis setelah masalahnya selesai.</p>
+        <div class="row">
+          <button id="btn-block-quit" type="button" class="secondary">Keluar</button>
+          <button id="btn-block-action" type="button" hidden></button>
+        </div>
+      </div>
+
       <p class="version">versi <span id="version"></span></p>
     </section>
   </main>

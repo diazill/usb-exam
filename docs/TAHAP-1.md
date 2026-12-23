@@ -80,6 +80,16 @@ Ukur **SEB asli** dan **USB Exam** dengan config & alur yang sama, laptop baru d
 | CPU saat diam 1 menit di halaman kuis | Task Manager | | |
 | Kelancaran pindah soal | subjektif (lancar / agak lambat / macet) | | |
 
+SEB mematikan Task Manager dan menutupi layar, jadi RAM-nya dicatat dengan skrip
+[`tools/ukur-ram.ps1`](../tools/ukur-ram.ps1) yang dijalankan **sebelum** membuka SEB/USB Exam:
+
+```bat
+powershell -ExecutionPolicy Bypass -File ukur-ram.ps1
+```
+
+Skrip mencatat RAM tiap 5 detik ke file CSV di Desktop (SEB + semua proses CEF-nya, USB Exam + semua proses WebView2-nya).
+Selesai ujian coba, kembali ke jendela PowerShell dan tekan Ctrl+C, lalu buka CSV-nya di Excel.
+
 Ulangi pengukuran RAM USB Exam dengan `USB_EXAM_WEBVIEW_ARGS=--renderer-process-limit=1` untuk melihat pengaruhnya.
 
 ### D. Hasil per laptop
@@ -119,7 +129,7 @@ Laptop: Windows 10, RAM 2 GB, HDD (di bawah target minimal 4 GB). Dijalankan den
 |---|---|
 | Password masuk → siakad layar penuh + bilah alat | ✅ |
 | Login siakad (username/password) | ✅ |
-| Login Google (T1) | ⏳ belum dicoba |
+| Login Google (T1) | ✅ Google menerima USB Exam (sampai kolom password, diuji dengan akun Gmail) |
 | CBT → spada | ⏳ belum bisa (tidak ada ujian aktif; sertifikat spada kedaluwarsa) |
 | RAM USB Exam di halaman login siakad | **104 MB** (1 proses aplikasi + 4 proses WebView2) — belum dibandingkan SEB |
 | Kondisi laptop saat uji | Memory 88%, Disk 100% (Windows Defender memindai file baru) |
@@ -137,3 +147,18 @@ Temuan dan perbaikan:
 
 Yang perlu dicoba berikutnya: klik tombol **Google** di halaman login siakad (T1), dan uji ulang dengan jam laptop yang salah
 untuk melihat layar "Koneksi tidak aman".
+
+## Hasil uji 2 — 22 Desember 2026
+
+Laptop yang sama (Win 10, RAM 2 GB, HDD), build dengan perbaikan uji 1.
+
+| Poin | Hasil |
+|---|---|
+| Kotak putih saat dibuka | ✅ hilang |
+| RAM USB Exam setelah login siakad | **121 MB** (1 proses aplikasi + 7 proses WebView2) |
+| Login Google (T1) | ✅ halaman login Google terbuka dan menerima email sampai kolom password |
+| OTP siakad diminta lagi setiap dibuka | Sesuai config (`examSessionClearCookiesOnStart/End`, `removeBrowserProfile` = true). Catatan: kode belum mengikuti nilai `false` — selalu menghapus. |
+
+**Gerbang keputusan Tahap 1:** T1 ✅. T3 (RAM) menjanjikan; perbandingan dengan SEB di laptop yang sama masih ditunda.
+
+Belum diuji: CBT → spada (menunggu ujian aktif & sertifikat spada), laptop RAM 4 GB, perbandingan RAM dengan SEB.

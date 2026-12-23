@@ -1,11 +1,13 @@
 //! Keadaan sesi ujian (ARSITEKTUR bagian 3).
 //!
-//! Tahap 1 belum memasang pengunci Windows, jadi keadaan `CekAwal` dan
-//! `Mengunci` belum ada. Keduanya ditambahkan di Tahap 2–3.
+//! Pelanggaran saat ujian (aplikasi terlarang, layar, VM, remote) tidak
+//! mengubah fase, tapi mengisi `block`: halaman ujian disembunyikan dan
+//! layar kunci ditampilkan sampai masalahnya selesai (lihat `guard.rs`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use baasi_code::{BaasiKey, Challenge};
 use seb_config::{ExamConfig, Sealed, SebError};
 use serde::Serialize;
 use url_policy::UrlPolicy;
@@ -42,6 +44,53 @@ pub struct UiState {
     pub clock_warning: Option<String>,
     /// Pemberitahuan layar penuh selama ujian (mis. sertifikat tidak valid).
     pub notice: Option<Notice>,
+    /// Layar kunci karena pelanggaran (FR-LCK-04..07).
+    pub block: Option<Block>,
+}
+
+/// Alasan halaman ujian dikunci.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Block {
+    /// Sesi Windows dibuka lewat Remote Desktop / dikendalikan dari jauh.
+    RemoteSession,
+    /// Berjalan di mesin virtual.
+    VirtualMachine { name: String },
+    /// Aplikasi terlarang berjalan.
+    Processes { names: Vec<String> },
+    /// Layar lebih dari batas (termasuk mode Duplicate).
+    TooManyDisplays { count: u32, max: u32 },
+    /// Laptop memakai monitor luar saja.
+    ExternalDisplay,
+    /// Layar tidak bisa diperiksa. Perlu BAASI.
+    /// `laptop_code` kosong jika config belum disiapkan untuk kode BAASI.
+    /// `demo`: dipaksa oleh `--demo-baasi`, laptopnya sebenarnya normal.
+    DisplayUncertain {
+        laptop_code: Option<String>,
+        demo: bool,
+    },
+}
+
+impl Block {
+    pub fn is_display_uncertain(&self) -> bool {
+        matches!(self, Block::DisplayUncertain { .. })
+    }
+}
+
+/// Keadaan pemeriksaan selama ujian.
+#[derive(Debug, Default)]
+pub struct GuardState {
+    /// Kode laptop yang sedang ditampilkan untuk BAASI.
+    pub challenge: Option<Challenge>,
+    pub wrong_codes: u32,
+    /// BAASI sudah menyetujui layar yang tidak pasti (berlaku sampai keluar).
+    pub display_approved: bool,
+    /// Proses terlarang dari pemeriksaan terakhir.
+    pub prohibited_pids: Vec<u32>,
 }
 
 /// Pemberitahuan yang menutupi halaman ujian sampai pengguna menekan "Coba lagi".
@@ -73,6 +122,8 @@ impl Notice {
 pub struct ActiveExam {
     pub exam: ExamConfig,
     pub policy: Arc<UrlPolicy>,
+    /// Kunci untuk memeriksa kode buka BAASI. `None` jika config belum disiapkan.
+    pub baasi: Option<BaasiKey>,
 }
 
 pub struct Session {
@@ -82,6 +133,8 @@ pub struct Session {
     pub active: Option<Arc<ActiveExam>>,
     pub wrong_attempts: u32,
     pub notice: Option<Notice>,
+    pub block: Option<Block>,
+    pub guard: GuardState,
 }
 
 impl Session {
@@ -94,6 +147,8 @@ impl Session {
             active: None,
             wrong_attempts: 0,
             notice: None,
+            block: None,
+            guard: GuardState::default(),
         };
         let Some(path) = path else { return s };
 
@@ -165,11 +220,23 @@ impl Session {
             prohibited = exam.settings.prohibited_processes.len(),
             "config dibuka"
         );
+        let baasi = match BaasiKey::from_config(&exam.raw) {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::warn!(error = %e, "data BAASI di config diabaikan");
+                None
+            }
+        };
+        tracing::info!(
+            baasi = baasi.as_ref().map(BaasiKey::tag).unwrap_or("-"),
+            "kode BAASI"
+        );
         self.sealed = None; // data terenkripsi tidak diperlukan lagi
         self.wrong_attempts = 0;
         self.active = Some(Arc::new(ActiveExam {
             exam,
             policy: Arc::new(policy),
+            baasi,
         }));
         self.phase = Phase::Exam;
         self.message = None;
@@ -192,11 +259,12 @@ impl Session {
             version: env!("CARGO_PKG_VERSION"),
             clock_warning: crate::clock::warning(),
             notice: self.notice.clone(),
+            block: self.block.clone(),
         }
     }
 
     /// Apakah webview UI harus menutupi seluruh jendela.
     pub fn needs_overlay(&self) -> bool {
-        self.phase != Phase::Exam || self.notice.is_some()
+        self.phase != Phase::Exam || self.notice.is_some() || self.block.is_some()
     }
 }

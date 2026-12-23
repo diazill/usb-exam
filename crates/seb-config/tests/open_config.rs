@@ -109,7 +109,7 @@ fn settings_are_read_correctly() {
 
     assert!(!s.secure_attention.task_manager);
     assert!(!s.allow_screen_capture);
-    assert_eq!(s.allowed_displays_max, 1);
+    assert_eq!(s.displays.max, 1);
     assert!(!s.allow_virtual_machine);
     assert!(!s.send_browser_exam_key);
 

@@ -82,6 +82,19 @@ pub struct BrowserPolicy {
     pub custom_user_agent: Option<String>,
 }
 
+/// Aturan layar (monitor).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DisplayPolicy {
+    /// Jumlah layar maksimal (`allowedDisplaysMaxNumber`).
+    pub max: u32,
+    /// Layar harus layar bawaan laptop (`allowedDisplayBuiltinEnforce`).
+    pub builtin_enforce: bool,
+    /// Aturan layar bawaan tidak berlaku untuk PC desktop (`allowedDisplayBuiltinExceptDesktop`).
+    pub builtin_except_desktop: bool,
+    /// Jika layar tidak bisa diperiksa, ujian tetap boleh (`allowedDisplaysIgnoreFailure`).
+    pub ignore_failure: bool,
+}
+
 /// Semua pengaturan yang dipakai USB Exam.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SebConfig {
@@ -105,7 +118,7 @@ pub struct SebConfig {
     pub monitor_processes: bool,
     /// Hanya entri Windows yang aktif.
     pub prohibited_processes: Vec<ProhibitedProcess>,
-    pub allowed_displays_max: u32,
+    pub displays: DisplayPolicy,
     pub allow_virtual_machine: bool,
     pub private_clipboard: bool,
     pub create_new_desktop: bool,
@@ -278,7 +291,12 @@ impl SebConfig {
                 && r.bool_or("allowWindowCapture", false),
             monitor_processes: r.bool_or("monitorProcesses", true),
             prohibited_processes,
-            allowed_displays_max: r.int_or("allowedDisplaysMaxNumber", 1).clamp(1, 16) as u32,
+            displays: DisplayPolicy {
+                max: r.int_or("allowedDisplaysMaxNumber", 1).clamp(1, 16) as u32,
+                builtin_enforce: r.bool_or("allowedDisplayBuiltinEnforce", false),
+                builtin_except_desktop: r.bool_or("allowedDisplayBuiltinExceptDesktop", true),
+                ignore_failure: r.bool_or("allowedDisplaysIgnoreFailure", false),
+            },
             allow_virtual_machine: r.bool_or("allowVirtualMachine", false),
             private_clipboard: r.bool_or("enablePrivateClipboard", true),
             create_new_desktop: r.bool_or("createNewDesktop", false),

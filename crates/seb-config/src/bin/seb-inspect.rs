@@ -94,7 +94,15 @@ fn main() -> ExitCode {
             "diblokir"
         }
     );
-    println!("Maks. monitor : {}", s.allowed_displays_max);
+    println!(
+        "Maks. monitor : {}{}",
+        s.displays.max,
+        if s.displays.builtin_enforce {
+            " (wajib layar bawaan)"
+        } else {
+            ""
+        }
+    );
     println!(
         "Mesin virtual : {}",
         if s.allow_virtual_machine {

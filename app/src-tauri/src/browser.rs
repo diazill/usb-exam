@@ -28,6 +28,8 @@ const TOOLBAR_HEIGHT: f64 = 44.0;
 pub struct LaunchOptions {
     /// `--windowed`: jendela biasa, untuk pengembangan.
     pub windowed: bool,
+    /// `--demo-baasi`: memaksa layar "Bawa laptop ke BAASI" untuk latihan.
+    pub demo_baasi: bool,
     /// `USB_EXAM_WEBVIEW_ARGS`: argumen tambahan WebView2 untuk eksperimen hemat RAM.
     pub extra_browser_args: Option<String>,
     /// `USB_EXAM_USER_AGENT`: user agent pengganti, untuk tes login Google (T1).
@@ -153,10 +155,12 @@ pub fn show_window(app: &AppHandle, overlay: bool) -> tauri::Result<()> {
 }
 
 /// Membuat webview konten setelah config dibuka.
+/// `overlay = true`: halaman dimuat tapi tetap tersembunyi (mis. layar kunci).
 pub fn create_content(
     app: &AppHandle,
     active: Arc<ActiveExam>,
     opts: &LaunchOptions,
+    overlay: bool,
 ) -> tauri::Result<()> {
     let window = app.get_window(WINDOW).ok_or(tauri::Error::WindowNotFound)?;
     let settings = &active.exam.settings;
@@ -210,7 +214,7 @@ pub fn create_content(
     certificate::reject_invalid(&content, app.clone());
     #[cfg(not(windows))]
     let _ = content;
-    layout(app, false)
+    layout(app, overlay)
 }
 
 /// Menampilkan pemberitahuan layar penuh di atas halaman ujian.

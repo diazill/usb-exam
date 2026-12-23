@@ -20,8 +20,8 @@ pub use container::{seal, sha256_hex, Envelope, Sealed};
 pub use error::SebError;
 pub use plist::Dictionary;
 pub use settings::{
-    BrowserPolicy, KeyPolicy, ProhibitedProcess, SebConfig, SecureAttentionPolicy, UrlFilterAction,
-    UrlFilterRule,
+    BrowserPolicy, DisplayPolicy, KeyPolicy, ProhibitedProcess, SebConfig, SecureAttentionPolicy,
+    UrlFilterAction, UrlFilterRule,
 };
 
 /// Config ujian yang sudah dibuka.

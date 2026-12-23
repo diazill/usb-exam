@@ -14,6 +14,10 @@
     messageActions: $("message-actions"), close: $("btn-close"),
     noticeActions: $("notice-actions"), retry: $("btn-retry"), noticeQuit: $("btn-notice-quit"),
     clockWarning: $("clock-warning"),
+    block: $("block"), blockList: $("block-list"), blockError: $("block-error"),
+    laptopCodeWrap: $("laptop-code-wrap"), laptopCode: $("laptop-code"),
+    baasiForm: $("baasi-form"), baasiCode: $("baasi-code"), baasiSubmit: $("btn-baasi"),
+    blockQuit: $("btn-block-quit"), blockAction: $("btn-block-action"),
     back: $("btn-back"), home: $("btn-home"), reload: $("btn-reload"), quit: $("btn-quit"),
     toast: $("toast"), clock: $("clock"), version: $("version")
   };
@@ -23,12 +27,73 @@
 
   function show(node, visible) { node.hidden = !visible; }
 
+  // Teks layar kunci per jenis pelanggaran. `action`: [label, perintah].
+  function blockView(b) {
+    switch (b.kind) {
+      case "remote_session":
+        return { title: "Remote Desktop terdeteksi",
+          message: "Ujian tidak bisa dikerjakan lewat Remote Desktop atau saat laptop dikendalikan dari jauh. Kerjakan langsung di laptop." };
+      case "virtual_machine":
+        return { title: "Mesin virtual terdeteksi",
+          message: "USB Exam berjalan di dalam " + b.name + ". Ujian harus dikerjakan langsung di laptop, bukan di mesin virtual." };
+      case "processes":
+        return { title: "Tutup aplikasi terlarang",
+          message: "Aplikasi berikut harus ditutup sebelum ujian bisa dilanjutkan:",
+          list: b.names, action: ["Tutup aplikasi", "close_prohibited"] };
+      case "too_many_displays":
+        return { title: "Terdeteksi " + b.count + " layar",
+          message: "Ujian hanya boleh memakai " + b.max + " layar. Cabut kabel HDMI/monitor/proyektor, atau tekan tombol di bawah.",
+          action: ["Pakai layar laptop saja", "use_laptop_screen"] };
+      case "external_display":
+        return { title: "Gunakan layar laptop",
+          message: "Ujian harus memakai layar bawaan laptop. Buka layar laptop dan cabut monitor luar, atau tekan tombol di bawah.",
+          action: ["Pakai layar laptop saja", "use_laptop_screen"] };
+      case "display_uncertain":
+        var demo = b.demo ? " (DEMO)" : "";
+        var demoNote = b.demo ? " Mode latihan: laptop ini sebenarnya normal." : "";
+        return b.laptopCode
+          ? { title: "Layar tidak dapat diperiksa" + demo,
+              message: "Bawa laptop ini ke BAASI untuk pengecekan. Petugas BAASI akan memasukkan kode buka." + demoNote,
+              code: b.laptopCode }
+          : { title: "Layar tidak dapat diperiksa" + demo,
+              message: "Bawa laptop ini ke BAASI. Config ujian ini belum disiapkan untuk kode BAASI, jadi ujian tidak bisa dilanjutkan di laptop ini." + demoNote };
+    }
+    return { title: "Ujian dikunci", message: "Hubungi pengawas." };
+  }
+
+  function renderBlock(state) {
+    var v = blockView(state.block);
+    el.title.textContent = v.title;
+    el.subtitle.textContent = v.message;
+    el.blockList.textContent = "";
+    (v.list || []).forEach(function (name) {
+      var li = document.createElement("li");
+      li.textContent = name;
+      el.blockList.appendChild(li);
+    });
+    show(el.blockList, !!v.list);
+    show(el.laptopCodeWrap, !!v.code);
+    el.laptopCode.textContent = v.code || "";
+    show(el.baasiForm, !!v.code);
+    if (!v.code) { el.baasiCode.value = ""; }
+    show(el.blockAction, !!v.action);
+    if (v.action) {
+      el.blockAction.textContent = v.action[0];
+      el.blockAction.dataset.cmd = v.action[1];
+    }
+    show(el.blockQuit, state.canQuit);
+    show(el.block, true);
+    if (v.code && document.activeElement !== el.baasiCode) { el.baasiCode.focus(); }
+  }
+
   function render(state) {
+    var previous = current;
     current = state;
     el.version.textContent = state.version;
 
-    var notice = state.phase === "exam" ? state.notice : null;
-    var toolbarOnly = state.phase === "exam" && !notice;
+    var block = state.phase === "exam" ? state.block : null;
+    var notice = state.phase === "exam" && !block ? state.notice : null;
+    var toolbarOnly = state.phase === "exam" && !notice && !block;
     show(el.toolbar, toolbarOnly);
     show(el.overlay, !toolbarOnly);
 
@@ -42,11 +107,20 @@
     show(el.form, false);
     show(el.messageActions, false);
     show(el.noticeActions, false);
+    var sameBlock = block && previous && previous.block &&
+      JSON.stringify(block) === JSON.stringify(previous.block);
+    if (!sameBlock) { el.blockError.textContent = ""; }
+    show(el.block, false);
 
     // Peringatan jam salah: tampil di layar awal, sebelum siakad gagal dibuka.
     var warnClock = !!state.clockWarning && (state.phase === "entry_password" || state.phase === "no_config");
     el.clockWarning.textContent = warnClock ? state.clockWarning : "";
     show(el.clockWarning, warnClock);
+
+    if (block) {
+      renderBlock(state);
+      return;
+    }
 
     if (notice) {
       el.title.textContent = notice.title;
@@ -137,6 +211,36 @@
     pair[1].addEventListener("click", function () {
       invoke("browser_action", { action: pair[0] }).catch(function (e) { toast(errorText(e)); });
     });
+  });
+
+  el.baasiForm.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var code = el.baasiCode.value;
+    if (!code) { return; }
+    el.baasiSubmit.disabled = true;
+    el.blockError.textContent = "";
+    invoke("submit_baasi_code", { code: code })
+      .then(function (state) { el.baasiCode.value = ""; render(state); })
+      .catch(function (e) {
+        el.baasiCode.value = "";
+        el.blockError.textContent = errorText(e);
+      })
+      .finally(function () { el.baasiSubmit.disabled = false; });
+  });
+
+  el.blockAction.addEventListener("click", function () {
+    var cmd = el.blockAction.dataset.cmd;
+    if (!cmd) { return; }
+    el.blockAction.disabled = true;
+    el.blockError.textContent = "";
+    invoke(cmd)
+      .then(render)
+      .catch(function (e) { el.blockError.textContent = errorText(e); })
+      .finally(function () { el.blockAction.disabled = false; });
+  });
+
+  el.blockQuit.addEventListener("click", function () {
+    invoke("request_quit").then(render).catch(function (e) { el.blockError.textContent = errorText(e); });
   });
 
   function toast(text) {

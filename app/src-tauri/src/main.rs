@@ -4,6 +4,7 @@
 mod browser;
 mod clock;
 mod commands;
+mod guard;
 mod session;
 
 use std::path::PathBuf;
@@ -18,23 +19,31 @@ use session::{Phase, Session};
 /// Argumen baris perintah.
 /// - `<file.seb>`   : dikirim Windows saat file .seb diklik (asosiasi file)
 /// - `--windowed`   : jendela biasa, untuk pengembangan
+/// - `--demo-baasi` : layar "Bawa laptop ke BAASI" dipaksa muncul (latihan)
 struct Args {
     config: Option<PathBuf>,
     windowed: bool,
+    demo_baasi: bool,
 }
 
 fn parse_args() -> Args {
     let mut config = None;
     let mut windowed = false;
+    let mut demo_baasi = false;
     for a in std::env::args_os().skip(1) {
         match a.to_str() {
             Some("--windowed") => windowed = true,
+            Some("--demo-baasi") => demo_baasi = true,
             Some(s) if s.starts_with("--") => tracing::warn!(arg = s, "argumen tidak dikenal"),
             _ if config.is_none() => config = Some(PathBuf::from(a)),
             _ => {}
         }
     }
-    Args { config, windowed }
+    Args {
+        config,
+        windowed,
+        demo_baasi,
+    }
 }
 
 fn init_logging() {
@@ -51,6 +60,7 @@ fn main() {
     let args = parse_args();
     let options = LaunchOptions {
         windowed: args.windowed,
+        demo_baasi: args.demo_baasi,
         extra_browser_args: std::env::var("USB_EXAM_WEBVIEW_ARGS").ok(),
         user_agent_override: std::env::var("USB_EXAM_USER_AGENT")
             .ok()
@@ -80,6 +90,7 @@ fn main() {
         .manage(AppState {
             session: Mutex::new(session),
             options: options.clone(),
+            checker: std::sync::OnceLock::new(),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
@@ -90,6 +101,9 @@ fn main() {
             commands::cancel_quit,
             commands::submit_quit_password,
             commands::browser_action,
+            commands::submit_baasi_code,
+            commands::close_prohibited,
+            commands::use_laptop_screen,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -107,7 +121,8 @@ fn main() {
                     .active
                     .clone();
                 if let Some(active) = active {
-                    browser::create_content(&handle, active, &options)?;
+                    // Gagal di sini sudah ditampilkan sebagai fase Error.
+                    let _ = commands::start_exam(&handle, &state, active);
                 }
             }
 
@@ -145,6 +160,7 @@ fn main() {
             }
         }
         RunEvent::Exit => {
+            guard::release();
             browser::wipe_profile();
             tracing::info!("USB Exam selesai");
         }

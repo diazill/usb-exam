@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kode BAASI</title>
+<style>
+  :root { --bg: #f4f6f9; --card: #fff; --text: #1c2430; --muted: #5b6675; --accent: #1f5fbf; --err: #b42318; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11151b; --card: #1b2129; --text: #e6e9ee; --muted: #9aa4b2; --accent: #6ea2f5; --err: #f97066; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 420px; margin: 0 auto; padding: 24px 16px; }
+  .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #9aa4b2; border-radius: 8px; background: transparent; color: inherit; }
+  #laptop { text-transform: uppercase; letter-spacing: .08em; }
+  button { margin-top: 16px; width: 100%; font: inherit; font-weight: 600; padding: 11px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #result { margin-top: 20px; text-align: center; font-size: 40px; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; min-height: 1.2em; }
+  #error { color: var(--err); font-size: 14px; min-height: 1.5em; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Kode buka BAASI</h1>
+    <p>Hanya untuk petugas BAASI. Halaman ini tidak mengirim apa pun ke internet.</p>
+    <form id="form" autocomplete="off">
+      <label for="secret">Rahasia BAASI</label>
+      <input id="secret" type="password" autocomplete="off" required>
+      <label for="laptop">Kode laptop (dari layar mahasiswa)</label>
+      <input id="laptop" placeholder="Q7KD ABC-DEF" autocomplete="off" spellcheck="false" required>
+      <button id="go" type="submit">Buat kode buka</button>
+    </form>
+    <div id="error" role="alert"></div>
+    <div id="result" aria-live="polite"></div>
+  </div>
+</main>
+<script>
+// Algoritma sama dengan crates/baasi-code/src/lib.rs. Ubah keduanya bersamaan.
+var BaasiCode = (function () {
+  var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  var enc = new TextEncoder();
+  function normalize(s) { return s.replace(/[^0-9a-z]/gi, "").toUpperCase(); }
+  function valid(s, len) {
+    if (s.length !== len) return false;
+    for (var i = 0; i < s.length; i++) { if (ALPHABET.indexOf(s[i]) < 0) return false; }
+    return true;
+  }
+  async function deriveKey(secret, tag) {
+    var base = await crypto.subtle.importKey("raw", enc.encode(secret), "PBKDF2", false, ["deriveBits"]);
+    var bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt: enc.encode("usb-exam/baasi/v1/" + tag), iterations: 200000 },
+      base, 256);
+    return new Uint8Array(bits);
+  }
+  async function unlockCode(key, tag, challenge) {
+    var k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    var sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode("usb-exam/baasi/v1|" + tag + "|" + challenge)));
+    var n = ((sig[0] << 24) >>> 0) + (sig[1] << 16) + (sig[2] << 8) + sig[3];
+    return String(n % 1000000).padStart(6, "0");
+  }
+  async function fromLaptopCode(secret, laptopCode) {
+    var s = normalize(laptopCode);
+    if (!valid(s, 10)) throw new Error("Kode laptop harus 10 huruf/angka, mis. Q7KD ABC-DEF.");
+    if (!secret) throw new Error("Rahasia BAASI kosong.");
+    var tag = s.slice(0, 4), challenge = s.slice(4);
+    return unlockCode(await deriveKey(secret, tag), tag, challenge);
+  }
+  return { deriveKey: deriveKey, unlockCode: unlockCode, fromLaptopCode: fromLaptopCode };
+})();
+
+if (typeof document !== "undefined") {
+  document.getElementById("form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var go = document.getElementById("go"), out = document.getElementById("result"), err = document.getElementById("error");
+    out.textContent = ""; err.textContent = ""; go.disabled = true;
+    try {
+      var code = await BaasiCode.fromLaptopCode(document.getElementById("secret").value, document.getElementById("laptop").value);
+      out.textContent = code.slice(0, 3) + " " + code.slice(3);
+    } catch (x) {
+      err.textContent = x.message || "Gagal membuat kode.";
+    } finally {
+      go.disabled = false;
+    }
+  });
+}
+</script>
+</body>
+</html>
