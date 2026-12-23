@@ -37,67 +37,54 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 | Layar (FR-LCK-05) | `QueryDisplayConfig` (jalur tampilan aktif) | Mode Duplicate tetap terhitung 2 layar. Ada tombol "Pakai layar laptop saja" (= Windows+P → PC screen only). |
 | Mesin virtual (FR-LCK-06) | Vendor hypervisor (CPUID) + data BIOS | Bit hypervisor saja **tidak** dipakai, karena Windows 11 dengan VBS/Memory integrity juga menyalakannya. |
 | Remote Desktop (FR-LCK-07) | `SM_REMOTESESSION`, `SM_REMOTECONTROL` | |
+| Wi-Fi dari dalam aplikasi | Native Wi-Fi API (`WlanGetAvailableNetworkList`, `WlanConnect`) | Hanya jika config `allowWlan` = ya. Tombol "Wi-Fi" di bilah atas: daftar jaringan, sambung, password Wi-Fi (WPA/WPA2/WPA3-Personal). Jaringan enterprise harus sudah pernah disambungkan lewat Windows. Halaman ujian tersembunyi selama panel terbuka. |
 
 Selama ada pelanggaran, halaman ujian **disembunyikan** dan layar kunci tampil. Ujian lanjut sendiri setelah masalahnya selesai.
 
 Mode `--windowed` (pengembangan) tidak memblokir tombol dan tidak memaksa jendela di atas.
 
-## 4. Kode BAASI (layar yang tidak bisa diperiksa)
+## 4. Sandi BAASI (layar yang tidak bisa diperiksa)
 
 Beberapa laptop tidak melaporkan jenis layarnya ke Windows (mis. driver grafis belum terpasang). Akibatnya tidak bisa dipastikan apakah layar itu layar bawaan laptop. Untuk keadaan **ini saja**, keputusan diserahkan ke BAASI.
 
 | Keadaan | Tindakan |
 |---|---|
 | Jelas 1 layar laptop | Lanjut |
-| Jelas 2 layar atau lebih / monitor luar saja | Pesan "cabut kabel / pakai layar laptop saja". **Kode BAASI tidak berlaku.** |
-| Tidak pasti | "Bawa laptop ke BAASI." Muncul **kode laptop**, BAASI memasukkan **kode buka**. |
+| Jelas 2 layar atau lebih / monitor luar saja | Pesan "cabut kabel / pakai layar laptop saja". **Sandi BAASI tidak berlaku.** |
+| Tidak pasti | "Bawa laptop ke BAASI." Petugas memeriksa laptop, lalu mengetik **sandi BAASI**. |
 
-### Cara kerja
+### Versi sekarang (sederhana, sementara)
 
+- Aplikasi hanya menyimpan **hash** sandi BAASI (PBKDF2-SHA256, 600.000 putaran, garam acak) di `app/src-tauri/src/baasi.rs`. Sandinya sendiri tidak ada di repo.
+- Salah 5 kali → sandi tidak diterima selama 1 menit. Setiap pemakaian dicatat di log.
+- Kelemahan yang disadari:
+  - Sandi diketik di laptop mahasiswa, jadi bisa diintip. Petugas sebaiknya menutupi keyboard.
+  - Hash bisa diambil dari file `.exe`. Sandi yang pendek/mudah ditebak bisa dipecahkan. Gunakan sandi panjang.
+  - Mengganti sandi butuh build ulang aplikasi.
+
+Mengganti sandi (di komputer pengembang):
+
+```bash
+python3 -c "import hashlib,os,getpass; s=os.urandom(16); print(s.hex()); print(hashlib.pbkdf2_hmac('sha256', getpass.getpass('Sandi baru: ').encode(), s, 600000).hex())"
 ```
-rahasia BAASI ──PBKDF2-SHA256 (200.000 putaran, garam = tag ujian)──► kunci ujian
-kunci ujian disimpan di config .seb (kunci "usbExamBaasi": { tag, key })
 
-layar mahasiswa: kode laptop = <tag ujian> <tantangan acak>, mis. "Q7KD ABC-DEF"
-alat BAASI:      kode buka = HMAC-SHA256(kunci ujian, tag | tantangan) → 6 angka
-```
+Tempel dua baris hasilnya ke `SALT_HEX` dan `HASH_HEX` di `baasi.rs`, lalu build ulang.
 
-- Rahasia BAASI **tidak ada** di aplikasi, repo, maupun config. Hanya diketik di alat BAASI.
-- Config hanya berisi kunci turunan untuk satu ujian, dan config terkunci dengan password masuk.
-- Tantangan acak setiap kali, jadi kode buka tidak bisa dipakai di laptop lain atau dipakai ulang.
-- Salah 5 kali → kode laptop diganti.
-- Setiap pemakaian dicatat di log aplikasi.
-- Config tanpa kunci BAASI: keadaan tidak pasti mengikuti `allowedDisplaysIgnoreFailure` (jika `false`, ujian tidak bisa lanjut di laptop itu).
-- SEB asli (Mac) mengabaikan kunci `usbExamBaasi`.
+### Rencana berikutnya: kode buka per laptop
 
-### Alat
-
-| Alat | Untuk |
-|---|---|
-| `baasi pasang <asal.seb> <hasil.seb>` | Menambahkan kunci BAASI ke config ujian (sekali per ujian, oleh pembuat config) |
-| `tools/kode-baasi.html` | Membuat kode buka di meja BAASI. Berjalan tanpa internet, di HP atau PC. |
-| `baasi kode <kode laptop>` | Sama dengan halaman di atas, lewat terminal |
-
-Password masuk dibaca dari `SEB_PASSWORD`, rahasia BAASI dari `BAASI_RAHASIA`; jika kosong, ditanyakan.
+Setelah aplikasi stabil, sandi diganti dengan **kode buka per laptop** (crate `baasi-code`, `tools/kode-baasi.html`, alat `baasi`, sudah dibuat dan dites tapi belum dipakai aplikasi):
+layar mahasiswa menampilkan kode laptop acak, BAASI membuat kode buka 6 angka yang hanya berlaku untuk laptop itu. Sandi BAASI tidak pernah diketik di laptop mahasiswa dan tidak ada di aplikasi.
 
 ### Mode demo (latihan)
 
 Laptop dengan masalah layar jarang ditemui. Supaya alurnya bisa dicoba di laptop normal:
 
-```powershell
-# 1. Siapkan config (sekali): ditanya password masuk dan rahasia BAASI (2x)
-.\baasi.exe pasang "ujian.seb" "ujian-baasi.seb"
+1. Pasang USB Exam dengan installer.
+2. Seret file `.seb` ke `demo-baasi.bat`.
+3. Ketik password masuk. Layar "Layar tidak dapat diperiksa (DEMO)" muncul.
+4. Ketik sandi BAASI → ujian lanjut.
 
-# 2. Buka USB Exam dengan mode demo
-& "$env:LOCALAPPDATA\USB Exam\usb-exam.exe" --demo-baasi "ujian-baasi.seb"
-```
-
-Setelah password masuk, layar "Layar tidak dapat diperiksa (DEMO)" muncul dengan kode laptop.
-Buat kode buka di `kode-baasi.html`, ketik di laptop, lalu ujian lanjut.
-
-Mode demo hanya **menambah** kunci, tidak melonggarkan apa pun: kode buka tetap harus dibuat dengan rahasia BAASI yang benar. Pemeriksaan lain (aplikasi terlarang, 2 layar, VM, remote) tetap berjalan seperti biasa.
-
-> Ganti rahasia BAASI cukup dengan memakai rahasia baru saat `baasi pasang` untuk config berikutnya. Aplikasi tidak perlu dibuild ulang.
+Mode demo hanya **menambah** kunci, tidak melonggarkan apa pun. Pemeriksaan lain (aplikasi terlarang, 2 layar, VM, remote) tetap berjalan.
 
 ## 5. Daftar uji "coba bobol" Tahap 2
 
@@ -118,7 +105,9 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K11 | Buka di VirtualBox/VMware | Layar kunci "Mesin virtual terdeteksi" |
 | K12 | Buka lewat Remote Desktop | Layar kunci "Remote Desktop terdeteksi" |
 | K13 | Laptop Windows 11 dengan Memory integrity menyala | **Tidak** dianggap mesin virtual |
-| K14 | Laptop dengan driver grafis dasar | Layar kunci "Bawa ke BAASI" + kode laptop |
-| K15 | Kode buka benar dari `kode-baasi.html` | Ujian lanjut |
-| K16 | Kode buka laptop lain / salah 5 kali | Ditolak / kode laptop berganti |
+| K14 | Laptop dengan driver grafis dasar (atau `demo-baasi.bat`) | Layar kunci "Bawa laptop ke BAASI" |
+| K15 | Sandi BAASI benar | Ujian lanjut |
+| K16 | Sandi salah 5 kali | Ditolak, tunggu 1 menit |
 | K17 | Keluar dengan password keluar | Semua tombol normal lagi |
+| K18 | Tombol Wi-Fi → pindah ke jaringan lain (termasuk yang butuh password) | Tersambung tanpa keluar dari USB Exam |
+| K19 | Panel Wi-Fi terbuka | Soal tidak terlihat; "Kembali ke ujian" menampilkannya lagi |

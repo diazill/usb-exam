@@ -1,6 +1,7 @@
 // Tanpa jendela konsol di build rilis Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod baasi;
 mod browser;
 mod clock;
 mod commands;
@@ -101,9 +102,12 @@ fn main() {
             commands::cancel_quit,
             commands::submit_quit_password,
             commands::browser_action,
-            commands::submit_baasi_code,
+            commands::submit_baasi_password,
             commands::close_prohibited,
             commands::use_laptop_screen,
+            commands::wifi_panel,
+            commands::wifi_list,
+            commands::wifi_connect,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

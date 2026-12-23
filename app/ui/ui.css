@@ -115,8 +115,12 @@ input[type="password"]:focus { outline: 2px solid var(--primary); outline-offset
 /* Layar kunci */
 #block-list { margin: 0 0 16px; padding-left: 20px; }
 #block-list li { font-weight: 600; }
-.code-box { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; margin-bottom: 16px; border: 2px dashed currentColor; border-radius: 8px; }
-.code-box span { font-size: 13px; opacity: .75; }
-.code-box strong { font-size: 30px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
-#baasi-code { letter-spacing: .2em; font-size: 20px; text-align: center; }
 .hint { font-size: 13px; opacity: .75; }
+
+/* Panel Wi-Fi */
+#wifi-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: 50vh; overflow-y: auto; }
+#wifi-list li + li { margin-top: 6px; }
+#wifi-list button { width: 100%; display: flex; justify-content: space-between; gap: 12px; text-align: left; }
+#wifi-list button .meta { opacity: .8; font-weight: 400; white-space: nowrap; }
+#wifi-list button[aria-current="true"] { outline: 2px solid currentColor; }
+#wifi-status { min-height: 1.5em; font-size: 14px; }

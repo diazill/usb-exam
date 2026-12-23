@@ -122,6 +122,8 @@ pub struct SebConfig {
     pub allow_virtual_machine: bool,
     pub private_clipboard: bool,
     pub create_new_desktop: bool,
+    /// Tombol Wi-Fi di bilah alat (`allowWlan`).
+    pub allow_wlan: bool,
 
     pub send_browser_exam_key: bool,
 }
@@ -300,6 +302,7 @@ impl SebConfig {
             allow_virtual_machine: r.bool_or("allowVirtualMachine", false),
             private_clipboard: r.bool_or("enablePrivateClipboard", true),
             create_new_desktop: r.bool_or("createNewDesktop", false),
+            allow_wlan: r.bool_or("allowWlan", false),
 
             send_browser_exam_key: r.bool_or("sendBrowserExamKey", false),
         })

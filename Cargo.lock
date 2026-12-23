@@ -3829,11 +3829,13 @@ dependencies = [
 name = "usb-exam"
 version = "0.1.0"
 dependencies = [
- "baasi-code",
+ "hex",
  "lockdown",
+ "pbkdf2",
  "seb-config",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",

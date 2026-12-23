@@ -15,7 +15,9 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 seb-config = { workspace = true }
 url-policy = { workspace = true }
-baasi-code = { workspace = true }
+hex = "0.4.3"
+pbkdf2 = "0.12.2"
+sha2 = "0.10.9"
 lockdown = { workspace = true }
 
 [build-dependencies]

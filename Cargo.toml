@@ -18,7 +18,6 @@ rust-version = "1.82"
 [workspace.dependencies]
 seb-config = { path = "crates/seb-config" }
 url-policy = { path = "crates/url-policy" }
-baasi-code = { path = "crates/baasi-code" }
 lockdown = { path = "crates/lockdown" }
 
 [profile.release]

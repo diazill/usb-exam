@@ -164,6 +164,7 @@ pub fn request_quit(
                 return Err("Keluar tidak diizinkan oleh config ujian.".into());
             }
             s.phase = Phase::QuitPassword;
+            s.wifi_open = false;
             browser::layout(&app, true).map_err(|e| e.to_string())?;
         }
         Phase::QuitPassword => {}
@@ -263,20 +264,21 @@ fn recheck(app: &AppHandle, state: &AppState) -> UiState {
     s.ui_state()
 }
 
-/// Kode buka dari BAASI untuk layar yang tidak bisa diperiksa.
+/// Sandi BAASI untuk layar yang tidak bisa diperiksa.
 #[tauri::command]
-pub async fn submit_baasi_code(
+pub async fn submit_baasi_password(
     app: AppHandle,
     webview: Webview,
     state: State<'_, AppState>,
-    code: String,
+    password: String,
 ) -> Result<UiState, String> {
     only_ui(&webview)?;
-    let result = {
-        let mut s = lock(&state);
-        let active = s.active.clone().ok_or("Ujian belum dimulai.")?;
-        guard::verify_baasi(&mut s, &active, &code)
-    };
+    guard::baasi_allowed(&lock(&state))?;
+    // PBKDF2 sengaja lambat: dijalankan di luar thread utama.
+    let ok = tauri::async_runtime::spawn_blocking(move || crate::baasi::verify(&password))
+        .await
+        .unwrap_or(false);
+    let result = guard::baasi_result(&mut lock(&state), ok);
     match result {
         Ok(()) => Ok(recheck(&app, &state)),
         Err(msg) => {
@@ -336,6 +338,99 @@ pub async fn use_laptop_screen(
         return Err("Tampilan tidak bisa diubah otomatis. Cabut kabel monitor/proyektor.".into());
     }
     Ok(ui)
+}
+
+/// Satu jaringan untuk panel Wi-Fi.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WifiItem {
+    ssid: String,
+    signal: u32,
+    secured: bool,
+    /// Butuh password karena belum pernah tersambung.
+    needs_password: bool,
+    /// Enterprise tanpa profil: tidak bisa disambungkan dari sini.
+    unsupported: bool,
+    connected: bool,
+    saved: bool,
+}
+
+fn wifi_allowed(state: &AppState) -> Result<(), String> {
+    let s = lock(state);
+    let allowed = s.phase == Phase::Exam
+        && s.active
+            .as_ref()
+            .is_some_and(|a| a.exam.settings.allow_wlan);
+    if allowed {
+        Ok(())
+    } else {
+        Err("Wi-Fi tidak diizinkan oleh config ujian.".into())
+    }
+}
+
+/// Membuka/menutup panel Wi-Fi (menutupi halaman ujian selama terbuka).
+#[tauri::command]
+pub fn wifi_panel(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    open: bool,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    if open {
+        wifi_allowed(&state)?;
+    }
+    let mut s = lock(&state);
+    s.wifi_open = open;
+    browser::layout(&app, s.needs_overlay()).map_err(|e| e.to_string())?;
+    Ok(s.ui_state())
+}
+
+#[tauri::command]
+pub async fn wifi_list(
+    webview: Webview,
+    state: State<'_, AppState>,
+    rescan: bool,
+) -> Result<Vec<WifiItem>, String> {
+    only_ui(&webview)?;
+    wifi_allowed(&state)?;
+    let list = tauri::async_runtime::spawn_blocking(move || lockdown::wifi::networks(rescan))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(list
+        .into_iter()
+        .map(|n| WifiItem {
+            secured: n.security != lockdown::wifi::Security::Open,
+            needs_password: n.profile.is_none() && n.security.needs_password(),
+            unsupported: n.profile.is_none() && n.security == lockdown::wifi::Security::Enterprise,
+            saved: n.profile.is_some(),
+            connected: n.connected,
+            signal: n.signal,
+            ssid: n.ssid,
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn wifi_connect(
+    webview: Webview,
+    state: State<'_, AppState>,
+    ssid: String,
+    password: Option<String>,
+) -> Result<(), String> {
+    only_ui(&webview)?;
+    wifi_allowed(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        lockdown::wifi::connect(&ssid, password.as_deref()).map_err(|e| {
+            if e == "PASSWORD" {
+                "Masukkan password Wi-Fi.".to_string()
+            } else {
+                e
+            }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Tidur tanpa memblokir thread (perintah async Tauri berjalan di runtime tokio).

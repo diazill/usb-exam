@@ -16,6 +16,7 @@
       <button id="btn-reload" type="button" title="Muat ulang" hidden>⟳ Muat ulang</button>
     </div>
     <span id="toast" role="status" aria-live="polite"></span>
+    <button id="btn-wifi" type="button" title="Wi-Fi" hidden>Wi-Fi</button>
     <span id="clock" hidden></span>
     <button id="btn-quit" type="button" class="danger" hidden>Keluar</button>
   </header>
@@ -46,16 +47,30 @@
         <button id="btn-retry" type="button">Coba lagi</button>
       </div>
 
+      <!-- Panel Wi-Fi -->
+      <div id="wifi" hidden>
+        <ul id="wifi-list"></ul>
+        <form id="wifi-form" hidden autocomplete="off">
+          <label for="wifi-password" id="wifi-label">Password Wi-Fi</label>
+          <input id="wifi-password" type="password" autocomplete="off" spellcheck="false">
+          <div class="row">
+            <button id="btn-wifi-cancel" type="button" class="secondary">Batal</button>
+            <button id="btn-wifi-connect" type="submit">Sambungkan</button>
+          </div>
+        </form>
+        <p id="wifi-status" role="status" aria-live="polite"></p>
+        <div class="row">
+          <button id="btn-wifi-refresh" type="button" class="secondary">Muat ulang daftar</button>
+          <button id="btn-wifi-close" type="button">Kembali ke ujian</button>
+        </div>
+      </div>
+
       <!-- Layar kunci (aplikasi terlarang, layar, VM, remote) -->
       <div id="block" hidden>
         <ul id="block-list"></ul>
-        <div id="laptop-code-wrap" class="code-box" hidden>
-          <span>Kode laptop</span>
-          <strong id="laptop-code"></strong>
-        </div>
         <form id="baasi-form" hidden autocomplete="off">
-          <label for="baasi-code">Kode buka dari BAASI</label>
-          <input id="baasi-code" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="9" required>
+          <label for="baasi-code">Sandi BAASI (diketik petugas BAASI)</label>
+          <input id="baasi-code" type="password" autocomplete="off" spellcheck="false" required>
           <div class="row">
             <button id="btn-baasi" type="submit">Buka</button>
           </div>

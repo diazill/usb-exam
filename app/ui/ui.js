@@ -15,9 +15,12 @@
     noticeActions: $("notice-actions"), retry: $("btn-retry"), noticeQuit: $("btn-notice-quit"),
     clockWarning: $("clock-warning"),
     block: $("block"), blockList: $("block-list"), blockError: $("block-error"),
-    laptopCodeWrap: $("laptop-code-wrap"), laptopCode: $("laptop-code"),
     baasiForm: $("baasi-form"), baasiCode: $("baasi-code"), baasiSubmit: $("btn-baasi"),
     blockQuit: $("btn-block-quit"), blockAction: $("btn-block-action"),
+    wifiBtn: $("btn-wifi"), wifi: $("wifi"), wifiList: $("wifi-list"), wifiForm: $("wifi-form"),
+    wifiLabel: $("wifi-label"), wifiPassword: $("wifi-password"), wifiStatus: $("wifi-status"),
+    wifiConnect: $("btn-wifi-connect"), wifiCancel: $("btn-wifi-cancel"),
+    wifiRefresh: $("btn-wifi-refresh"), wifiClose: $("btn-wifi-close"),
     back: $("btn-back"), home: $("btn-home"), reload: $("btn-reload"), quit: $("btn-quit"),
     toast: $("toast"), clock: $("clock"), version: $("version")
   };
@@ -51,12 +54,9 @@
       case "display_uncertain":
         var demo = b.demo ? " (DEMO)" : "";
         var demoNote = b.demo ? " Mode latihan: laptop ini sebenarnya normal." : "";
-        return b.laptopCode
-          ? { title: "Layar tidak dapat diperiksa" + demo,
-              message: "Bawa laptop ini ke BAASI untuk pengecekan. Petugas BAASI akan memasukkan kode buka." + demoNote,
-              code: b.laptopCode }
-          : { title: "Layar tidak dapat diperiksa" + demo,
-              message: "Bawa laptop ini ke BAASI. Config ujian ini belum disiapkan untuk kode BAASI, jadi ujian tidak bisa dilanjutkan di laptop ini." + demoNote };
+        return { title: "Layar tidak dapat diperiksa" + demo,
+          message: "Bawa laptop ini ke BAASI untuk pengecekan. Setelah diperiksa, petugas BAASI mengetik sandi BAASI." + demoNote,
+          password: true };
     }
     return { title: "Ujian dikunci", message: "Hubungi pengawas." };
   }
@@ -72,10 +72,8 @@
       el.blockList.appendChild(li);
     });
     show(el.blockList, !!v.list);
-    show(el.laptopCodeWrap, !!v.code);
-    el.laptopCode.textContent = v.code || "";
-    show(el.baasiForm, !!v.code);
-    if (!v.code) { el.baasiCode.value = ""; }
+    show(el.baasiForm, !!v.password);
+    if (!v.password) { el.baasiCode.value = ""; }
     show(el.blockAction, !!v.action);
     if (v.action) {
       el.blockAction.textContent = v.action[0];
@@ -83,7 +81,7 @@
     }
     show(el.blockQuit, state.canQuit);
     show(el.block, true);
-    if (v.code && document.activeElement !== el.baasiCode) { el.baasiCode.focus(); }
+    if (v.password && document.activeElement !== el.baasiCode) { el.baasiCode.focus(); }
   }
 
   function render(state) {
@@ -92,14 +90,16 @@
     el.version.textContent = state.version;
 
     var block = state.phase === "exam" ? state.block : null;
-    var notice = state.phase === "exam" && !block ? state.notice : null;
-    var toolbarOnly = state.phase === "exam" && !notice && !block;
+    var wifiOpen = state.phase === "exam" && !block && state.wifiOpen;
+    var notice = state.phase === "exam" && !block && !wifiOpen ? state.notice : null;
+    var toolbarOnly = state.phase === "exam" && !notice && !block && !wifiOpen;
     show(el.toolbar, toolbarOnly);
     show(el.overlay, !toolbarOnly);
 
     show(el.home, state.showHome);
     show(el.reload, state.showReload);
     show(el.clock, state.showTime);
+    show(el.wifiBtn, state.showWifi);
     show(el.quit, state.canQuit);
 
     el.error.textContent = "";
@@ -111,6 +111,8 @@
       JSON.stringify(block) === JSON.stringify(previous.block);
     if (!sameBlock) { el.blockError.textContent = ""; }
     show(el.block, false);
+    var wasWifi = previous && previous.wifiOpen;
+    show(el.wifi, false);
 
     // Peringatan jam salah: tampil di layar awal, sebelum siakad gagal dibuka.
     var warnClock = !!state.clockWarning && (state.phase === "entry_password" || state.phase === "no_config");
@@ -119,6 +121,14 @@
 
     if (block) {
       renderBlock(state);
+      return;
+    }
+
+    if (wifiOpen) {
+      el.title.textContent = "Wi-Fi";
+      el.subtitle.textContent = "Pilih jaringan. Halaman ujian tetap aman di belakang.";
+      show(el.wifi, true);
+      if (!wasWifi) { wifiLoad(true); }
       return;
     }
 
@@ -215,11 +225,11 @@
 
   el.baasiForm.addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var code = el.baasiCode.value;
-    if (!code) { return; }
+    var password = el.baasiCode.value;
+    if (!password) { return; }
     el.baasiSubmit.disabled = true;
     el.blockError.textContent = "";
-    invoke("submit_baasi_code", { code: code })
+    invoke("submit_baasi_password", { password: password })
       .then(function (state) { el.baasiCode.value = ""; render(state); })
       .catch(function (e) {
         el.baasiCode.value = "";
@@ -241,6 +251,111 @@
 
   el.blockQuit.addEventListener("click", function () {
     invoke("request_quit").then(render).catch(function (e) { el.blockError.textContent = errorText(e); });
+  });
+
+  // ---- Wi-Fi ----
+  var wifiSelected = null;
+  var wifiTimer = null;
+
+  function bars(signal) {
+    return signal >= 75 ? "▂▄▆█" : signal >= 50 ? "▂▄▆" : signal >= 25 ? "▂▄" : "▂";
+  }
+
+  function wifiRender(list) {
+    el.wifiList.textContent = "";
+    if (!list.length) {
+      var li = document.createElement("li");
+      li.textContent = "Tidak ada jaringan. Tekan \"Muat ulang daftar\".";
+      el.wifiList.appendChild(li);
+      return;
+    }
+    list.forEach(function (n) {
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = n.connected ? "" : "secondary";
+      if (wifiSelected && wifiSelected.ssid === n.ssid) { b.setAttribute("aria-current", "true"); }
+      var name = document.createElement("span");
+      name.textContent = n.ssid;
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent = (n.connected ? "Tersambung · " : n.saved ? "Tersimpan · " : "") +
+        (n.secured ? "🔒 " : "") + bars(n.signal);
+      b.appendChild(name);
+      b.appendChild(meta);
+      b.addEventListener("click", function () { wifiChoose(n); });
+      li.appendChild(b);
+      el.wifiList.appendChild(li);
+    });
+  }
+
+  function wifiLoad(rescan) {
+    el.wifiStatus.textContent = rescan ? "Mencari jaringan…" : "";
+    invoke("wifi_list", { rescan: !!rescan })
+      .then(function (list) {
+        wifiRender(list);
+        if (rescan) {
+          el.wifiStatus.textContent = "";
+          // Hasil pemindaian baru tersedia beberapa detik kemudian.
+          clearTimeout(wifiTimer);
+          wifiTimer = setTimeout(function () { if (!el.wifi.hidden) { wifiLoad(false); } }, 4000);
+        }
+      })
+      .catch(function (e) { el.wifiStatus.textContent = errorText(e); });
+  }
+
+  function wifiChoose(n) {
+    wifiSelected = n;
+    el.wifiStatus.textContent = "";
+    if (n.connected) { el.wifiStatus.textContent = "Sudah tersambung ke " + n.ssid + "."; return; }
+    if (n.unsupported) {
+      el.wifiStatus.textContent = "Jaringan ini butuh login khusus. Sambungkan sekali lewat Windows sebelum ujian.";
+      return;
+    }
+    if (n.needsPassword) {
+      el.wifiLabel.textContent = "Password Wi-Fi " + n.ssid;
+      el.wifiPassword.value = "";
+      show(el.wifiForm, true);
+      el.wifiPassword.focus();
+      return;
+    }
+    wifiConnect(n.ssid, null);
+  }
+
+  function wifiConnect(ssid, password) {
+    el.wifiConnect.disabled = true;
+    el.wifiStatus.textContent = "Menyambung ke " + ssid + "…";
+    invoke("wifi_connect", { ssid: ssid, password: password })
+      .then(function () {
+        show(el.wifiForm, false);
+        el.wifiPassword.value = "";
+        el.wifiStatus.textContent = "Menyambung ke " + ssid + "… tunggu sebentar.";
+        clearTimeout(wifiTimer);
+        wifiTimer = setTimeout(function () { if (!el.wifi.hidden) { wifiLoad(false); el.wifiStatus.textContent = ""; } }, 5000);
+      })
+      .catch(function (e) { el.wifiStatus.textContent = errorText(e); })
+      .finally(function () { el.wifiConnect.disabled = false; });
+  }
+
+  el.wifiForm.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (wifiSelected) { wifiConnect(wifiSelected.ssid, el.wifiPassword.value); }
+  });
+  el.wifiCancel.addEventListener("click", function () {
+    show(el.wifiForm, false);
+    el.wifiPassword.value = "";
+    wifiSelected = null;
+  });
+  el.wifiRefresh.addEventListener("click", function () { wifiLoad(true); });
+  el.wifiBtn.addEventListener("click", function () {
+    invoke("wifi_panel", { open: true }).then(render).catch(function (e) { toast(errorText(e)); });
+  });
+  el.wifiClose.addEventListener("click", function () {
+    clearTimeout(wifiTimer);
+    show(el.wifiForm, false);
+    el.wifiPassword.value = "";
+    wifiSelected = null;
+    invoke("wifi_panel", { open: false }).then(render).catch(function () {});
   });
 
   function toast(text) {

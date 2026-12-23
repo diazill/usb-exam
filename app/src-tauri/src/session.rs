@@ -7,7 +7,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use baasi_code::{BaasiKey, Challenge};
 use seb_config::{ExamConfig, Sealed, SebError};
 use serde::Serialize;
 use url_policy::UrlPolicy;
@@ -46,6 +45,10 @@ pub struct UiState {
     pub notice: Option<Notice>,
     /// Layar kunci karena pelanggaran (FR-LCK-04..07).
     pub block: Option<Block>,
+    /// Tombol Wi-Fi tampil di bilah alat (`allowWlan`).
+    pub show_wifi: bool,
+    /// Panel Wi-Fi sedang terbuka.
+    pub wifi_open: bool,
 }
 
 /// Alasan halaman ujian dikunci.
@@ -66,13 +69,9 @@ pub enum Block {
     TooManyDisplays { count: u32, max: u32 },
     /// Laptop memakai monitor luar saja.
     ExternalDisplay,
-    /// Layar tidak bisa diperiksa. Perlu BAASI.
-    /// `laptop_code` kosong jika config belum disiapkan untuk kode BAASI.
+    /// Layar tidak bisa diperiksa. Perlu sandi BAASI.
     /// `demo`: dipaksa oleh `--demo-baasi`, laptopnya sebenarnya normal.
-    DisplayUncertain {
-        laptop_code: Option<String>,
-        demo: bool,
-    },
+    DisplayUncertain { demo: bool },
 }
 
 impl Block {
@@ -84,9 +83,10 @@ impl Block {
 /// Keadaan pemeriksaan selama ujian.
 #[derive(Debug, Default)]
 pub struct GuardState {
-    /// Kode laptop yang sedang ditampilkan untuk BAASI.
-    pub challenge: Option<Challenge>,
+    /// Sandi BAASI salah berturut-turut.
     pub wrong_codes: u32,
+    /// Setelah terlalu sering salah, sandi tidak diterima sampai waktu ini.
+    pub locked_until: Option<std::time::Instant>,
     /// BAASI sudah menyetujui layar yang tidak pasti (berlaku sampai keluar).
     pub display_approved: bool,
     /// Proses terlarang dari pemeriksaan terakhir.
@@ -122,8 +122,6 @@ impl Notice {
 pub struct ActiveExam {
     pub exam: ExamConfig,
     pub policy: Arc<UrlPolicy>,
-    /// Kunci untuk memeriksa kode buka BAASI. `None` jika config belum disiapkan.
-    pub baasi: Option<BaasiKey>,
 }
 
 pub struct Session {
@@ -135,6 +133,7 @@ pub struct Session {
     pub notice: Option<Notice>,
     pub block: Option<Block>,
     pub guard: GuardState,
+    pub wifi_open: bool,
 }
 
 impl Session {
@@ -149,6 +148,7 @@ impl Session {
             notice: None,
             block: None,
             guard: GuardState::default(),
+            wifi_open: false,
         };
         let Some(path) = path else { return s };
 
@@ -220,23 +220,11 @@ impl Session {
             prohibited = exam.settings.prohibited_processes.len(),
             "config dibuka"
         );
-        let baasi = match BaasiKey::from_config(&exam.raw) {
-            Ok(k) => k,
-            Err(e) => {
-                tracing::warn!(error = %e, "data BAASI di config diabaikan");
-                None
-            }
-        };
-        tracing::info!(
-            baasi = baasi.as_ref().map(BaasiKey::tag).unwrap_or("-"),
-            "kode BAASI"
-        );
         self.sealed = None; // data terenkripsi tidak diperlukan lagi
         self.wrong_attempts = 0;
         self.active = Some(Arc::new(ActiveExam {
             exam,
             policy: Arc::new(policy),
-            baasi,
         }));
         self.phase = Phase::Exam;
         self.message = None;
@@ -260,11 +248,13 @@ impl Session {
             clock_warning: crate::clock::warning(),
             notice: self.notice.clone(),
             block: self.block.clone(),
+            show_wifi: self.phase == Phase::Exam && settings.is_some_and(|s| s.allow_wlan),
+            wifi_open: self.wifi_open,
         }
     }
 
     /// Apakah webview UI harus menutupi seluruh jendela.
     pub fn needs_overlay(&self) -> bool {
-        self.phase != Phase::Exam || self.notice.is_some() || self.block.is_some()
+        self.phase != Phase::Exam || self.notice.is_some() || self.block.is_some() || self.wifi_open
     }
 }

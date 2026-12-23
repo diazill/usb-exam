@@ -55,8 +55,6 @@ jobs:
       - name: Build
         working-directory: app/src-tauri
         run: cargo tauri build --bundles nsis
-      - name: Build alat BAASI
-        run: cargo build --release -p baasi-code --bin baasi
       - name: Unggah hasil
         uses: actions/upload-artifact@v5
         with:
@@ -64,7 +62,6 @@ jobs:
           path: |
             target/release/usb-exam.exe
             target/release/bundle/nsis/*.exe
-            target/release/baasi.exe
-            tools/kode-baasi.html
+            tools/demo-baasi.bat
           if-no-files-found: error
           retention-days: 14

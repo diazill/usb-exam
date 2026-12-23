@@ -11,7 +11,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use baasi_code::Challenge;
 use lockdown::display::{self, DisplayVerdict};
 use lockdown::keyboard::{self, KeyRules};
 use lockdown::processes::{self, Rules};
@@ -24,7 +23,7 @@ use crate::commands::AppState;
 use crate::session::{ActiveExam, Block, Phase, Session};
 
 const INTERVAL: Duration = Duration::from_secs(2);
-/// Setelah sekian kode BAASI salah, kode laptop diganti.
+/// Setelah sekian sandi BAASI salah, ada jeda (lihat `LOCKOUT`).
 const MAX_WRONG_CODES: u32 = 5;
 
 static MONITOR_STARTED: AtomicBool = AtomicBool::new(false);
@@ -89,10 +88,7 @@ impl Checker {
             DisplayVerdict::Ok | DisplayVerdict::Uncertain
                 if self.demo_baasi && !display_approved =>
             {
-                Some(Block::DisplayUncertain {
-                    laptop_code: None,
-                    demo: true,
-                })
+                Some(Block::DisplayUncertain { demo: true })
             }
             DisplayVerdict::Ok => None,
             DisplayVerdict::TooMany { count, max } => Some(Block::TooManyDisplays { count, max }),
@@ -100,10 +96,7 @@ impl Checker {
             DisplayVerdict::Uncertain if policy.ignore_failure || display_approved => None,
             DisplayVerdict::Uncertain => {
                 tracing::debug!(?snapshot, "layar tidak pasti");
-                Some(Block::DisplayUncertain {
-                    laptop_code: None,
-                    demo: false,
-                })
+                Some(Block::DisplayUncertain { demo: false })
             }
         };
         Outcome {
@@ -120,15 +113,9 @@ fn with_session<R>(app: &AppHandle, f: impl FnOnce(&mut Session) -> R) -> R {
 }
 
 /// Menyimpan hasil pemeriksaan ke sesi. Mengembalikan `true` jika layar kunci berubah.
-pub fn apply(s: &mut Session, active: &ActiveExam, outcome: Outcome) -> bool {
+pub fn apply(s: &mut Session, outcome: Outcome) -> bool {
     s.guard.prohibited_pids = outcome.prohibited_pids;
-    let mut block = outcome.block;
-    if let Some(Block::DisplayUncertain { laptop_code, .. }) = &mut block {
-        if let Some(key) = &active.baasi {
-            let ch = s.guard.challenge.get_or_insert_with(Challenge::random);
-            *laptop_code = Some(baasi_code::laptop_code(key.tag(), ch));
-        }
-    }
+    let block = outcome.block;
     if block == s.block {
         return false;
     }
@@ -146,11 +133,8 @@ pub fn check_now(app: &AppHandle, checker: &Checker) {
         if !matches!(s.phase, Phase::Exam | Phase::QuitPassword) {
             return;
         }
-        let Some(active) = s.active.clone() else {
-            return;
-        };
         let outcome = checker.evaluate(s.guard.display_approved);
-        if apply(s, &active, outcome) {
+        if apply(s, outcome) {
             let _ = browser::layout(app, s.needs_overlay());
             let _ = app.emit_to(UI, "state", s.ui_state());
         }
@@ -183,7 +167,7 @@ pub fn engage(app: &AppHandle, active: &Arc<ActiveExam>, opts: &LaunchOptions) -
     }
     let checker = Arc::new(Checker::new(settings, opts.demo_baasi));
     let outcome = checker.evaluate(false);
-    with_session(app, |s| apply(s, active, outcome));
+    with_session(app, |s| apply(s, outcome));
     if !MONITOR_STARTED.swap(true, Ordering::SeqCst) {
         spawn_monitor(app.clone(), Arc::clone(&checker), opts.windowed);
     }
@@ -229,37 +213,42 @@ pub fn use_internal_display() -> bool {
     display::use_internal_only()
 }
 
-/// Memeriksa kode buka BAASI untuk layar yang tidak pasti.
-pub fn verify_baasi(s: &mut Session, active: &ActiveExam, code: &str) -> Result<(), String> {
+/// Jeda setelah sandi BAASI salah 5 kali.
+const LOCKOUT: Duration = Duration::from_secs(60);
+
+/// Bisa menerima sandi BAASI sekarang? `Err` berisi pesan untuk pengguna.
+pub fn baasi_allowed(s: &Session) -> Result<(), String> {
     if !s.block.as_ref().is_some_and(Block::is_display_uncertain) {
-        return Err("Kode BAASI tidak diperlukan sekarang.".into());
+        return Err("Sandi BAASI tidak diperlukan sekarang.".into());
     }
-    let key = active
-        .baasi
-        .as_ref()
-        .ok_or("Config ini belum disiapkan untuk kode BAASI.")?;
-    let ch = s.guard.challenge.get_or_insert_with(Challenge::random);
-    if key.verify(ch, code) {
-        tracing::warn!(tag = key.tag(), "layar disetujui BAASI dengan kode buka");
+    if let Some(until) = s.guard.locked_until {
+        let now = std::time::Instant::now();
+        if now < until {
+            let secs = (until - now).as_secs() + 1;
+            return Err(format!(
+                "Terlalu sering salah. Coba lagi dalam {secs} detik."
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Mencatat hasil pemeriksaan sandi BAASI (pemeriksaannya sendiri di `baasi::verify`).
+pub fn baasi_result(s: &mut Session, ok: bool) -> Result<(), String> {
+    if ok {
+        tracing::warn!("layar disetujui BAASI dengan sandi");
         s.guard.display_approved = true;
-        s.guard.challenge = None;
         s.guard.wrong_codes = 0;
+        s.guard.locked_until = None;
         s.block = None;
         return Ok(());
     }
     s.guard.wrong_codes += 1;
-    tracing::info!(salah = s.guard.wrong_codes, "kode BAASI salah");
+    tracing::info!(salah = s.guard.wrong_codes, "sandi BAASI salah");
     if s.guard.wrong_codes >= MAX_WRONG_CODES {
-        // Kode laptop baru: tebakan sebelumnya tidak berguna lagi.
         s.guard.wrong_codes = 0;
-        let ch = Challenge::random();
-        let demo = matches!(s.block, Some(Block::DisplayUncertain { demo: true, .. }));
-        s.block = Some(Block::DisplayUncertain {
-            laptop_code: Some(baasi_code::laptop_code(key.tag(), &ch)),
-            demo,
-        });
-        s.guard.challenge = Some(ch);
-        return Err("Kode salah 5 kali. Kode laptop sudah diganti; buat kode buka baru.".into());
+        s.guard.locked_until = Some(std::time::Instant::now() + LOCKOUT);
+        return Err("Sandi salah 5 kali. Tunggu 1 menit sebelum mencoba lagi.".into());
     }
-    Err("Kode buka salah.".into())
+    Err("Sandi BAASI salah.".into())
 }
