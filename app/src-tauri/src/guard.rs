@@ -193,6 +193,8 @@ fn spawn_monitor(app: AppHandle, checker: Arc<Checker>, windowed: bool) {
             check_now(&app, &checker);
             // Jendela ujian harus tetap di depan (FR-LCK-02).
             if !windowed {
+                // Hook keyboard bisa dicabut Windows diam-diam; pasang ulang.
+                keyboard::refresh();
                 if let Some(w) = app.get_window(WINDOW) {
                     if !w.is_focused().unwrap_or(true) {
                         let _ = w.set_focus();

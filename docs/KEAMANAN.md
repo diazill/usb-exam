@@ -30,7 +30,7 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 
 | Fitur | Cara | Catatan |
 |---|---|---|
-| Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Ctrl+Alt+Del dan Windows+L **tidak bisa** diblokir dengan hook (Tahap 3). |
+| Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk) | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Ctrl+Alt+Del dan Windows+L **tidak bisa** diblokir dengan hook (Tahap 3). |
 | Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*, fokus dikembalikan setiap 2 detik | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
 | Anti tangkap layar (FR-LCK-03) | `SetWindowDisplayAffinity` (lewat Tauri `set_content_protected`) | Screenshot/rekam layar/aplikasi meeting melihat jendela hitam. |
 | Aplikasi terlarang (FR-LCK-04, 11) | Daftar proses setiap 2 detik | Daftar = `prohibitedProcesses` di config **+ daftar bawaan** aplikasi remote (AnyDesk, RustDesk, UltraViewer, TeamViewer, Parsec, VNC, spacedesk, dll.). Ada tombol "Tutup aplikasi". |
@@ -92,7 +92,7 @@ Mode demo hanya **menambah** kunci, tidak melonggarkan apa pun. Pemeriksaan lain
 
 Saat USB Exam dibuka tanpa file ujian (termasuk tepat setelah install), layar awal menampilkan:
 
-- Tombol **"Pilih file ujian (.seb)"**. Klik dua kali file `.seb` juga tetap bisa.
+- Tombol **"Pilih file ujian (.seb)"**. Nama file bebas; dialog menampilkan file `.seb`, atau pilih "Semua file (*.*)" untuk file yang ekstensinya berubah. Klik dua kali file `.seb` juga tetap bisa.
 - **Cek laptop** otomatis: WebView2, layar, kunci keyboard, anti tangkap layar, mesin virtual, Remote Desktop, aplikasi remote, RAM, Wi-Fi, jam laptop. Tanda: ✓ siap, ! perlu diperhatikan, ✗ akan dikunci saat ujian.
 - Tombol **"Tes keyboard"**: selama 15 detik Alt+Tab, tombol Windows, Ctrl+Esc, Ctrl+Shift+Esc, dan PrintScreen diblokir, dan jumlah tombol yang ditahan ditampilkan.
 

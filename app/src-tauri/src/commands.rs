@@ -484,7 +484,10 @@ pub async fn pick_config(
         .dialog()
         .file()
         .set_title("Pilih file ujian")
-        .add_filter("File ujian (.seb)", &["seb"]);
+        .add_filter("File SEB (*.seb)", &["seb"])
+        // Isi file tetap diperiksa; pilihan ini untuk file yang ekstensinya berubah
+        // (mis. "ujian.seb.txt" setelah diunduh).
+        .add_filter("Semua file (*.*)", &["*"]);
     if let Some(window) = app.get_window(WINDOW) {
         dialog = dialog.set_parent(&window);
     }
@@ -570,7 +573,10 @@ pub async fn keyboard_test(webview: Webview, state: State<'_, AppState>) -> Resu
     lockdown::keyboard::reset_blocked_count();
     lockdown::keyboard::enable(lockdown::keyboard::test_rules());
     tracing::info!("tes keyboard mulai");
-    tokio_sleep(KEY_TEST).await;
+    for _ in 0..KEY_TEST.as_secs() {
+        tokio_sleep(Duration::from_secs(1)).await;
+        lockdown::keyboard::refresh();
+    }
     // Jika ujian sudah dimulai selama tes, pengunci ujian yang berlaku.
     if lock(&state).before_exam() {
         lockdown::keyboard::disable();

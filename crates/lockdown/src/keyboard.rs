@@ -131,6 +131,15 @@ pub fn enable(rules: KeyRules) {
     install();
 }
 
+/// Memasang ulang hook. Windows **diam-diam mencabut** hook yang terlambat
+/// menjawab (mis. laptop sedang sibuk), sehingga Alt+Tab bisa lolos lagi.
+/// Dipanggil berkala selama tombol diblokir.
+pub fn refresh() {
+    if INSTALLED.load(Ordering::SeqCst) {
+        sys::refresh();
+    }
+}
+
 /// Memasang hook tanpa memblokir apa pun (untuk cek laptop).
 pub fn install() {
     if !INSTALLED.swap(true, Ordering::SeqCst) {
@@ -176,18 +185,23 @@ pub fn test_rules() -> KeyRules {
 #[cfg(not(windows))]
 mod sys {
     pub fn install() {}
+    pub fn refresh() {}
 }
 
 #[cfg(windows)]
 mod sys {
     use super::{KeyRules, BLOCKED, ENABLED, HOOKED, RULES};
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage,
-        HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_UP, MSG, WH_KEYBOARD_LL,
+        CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
+        TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN,
+        LLKHF_UP, MSG, WH_KEYBOARD_LL, WM_APP,
     };
 
     unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -208,25 +222,61 @@ mod sys {
         unsafe { CallNextHookEx(None, code, wparam, lparam) }
     }
 
+    /// Thread hook (untuk mengirim pesan "pasang ulang").
+    static THREAD_ID: AtomicU32 = AtomicU32::new(0);
+    const WM_REHOOK: u32 = WM_APP + 1;
+
+    unsafe fn set_hook() -> Option<HHOOK> {
+        let module = unsafe { GetModuleHandleW(None) }.ok().map(Into::into);
+        match unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), module, 0) } {
+            Ok(h) => {
+                HOOKED.store(true, Ordering::SeqCst);
+                Some(h)
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "hook keyboard gagal dipasang");
+                None
+            }
+        }
+    }
+
     pub fn install() {
         std::thread::Builder::new()
             .name("keyboard-hook".into())
             .spawn(|| unsafe {
-                let module = GetModuleHandleW(None).ok().map(Into::into);
-                if let Err(e) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), module, 0) {
-                    tracing::error!(error = %e, "hook keyboard gagal dipasang");
-                    return;
+                // Prioritas tinggi: hook yang lambat menjawab (laptop sibuk/HDD)
+                // dicabut Windows diam-diam.
+                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+                let mut current = set_hook();
+                if current.is_some() {
+                    tracing::info!("hook keyboard terpasang");
                 }
-                HOOKED.store(true, Ordering::SeqCst);
-                tracing::info!("hook keyboard terpasang");
+                THREAD_ID.store(GetCurrentThreadId(), Ordering::SeqCst);
                 // Hook tingkat rendah butuh antrean pesan di thread yang memasangnya.
                 let mut msg = MSG::default();
                 while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    if msg.message == WM_REHOOK {
+                        // Hook baru dulu, baru hook lama dilepas: tidak ada celah.
+                        if let Some(fresh) = set_hook() {
+                            if let Some(old) = current.replace(fresh) {
+                                let _ = UnhookWindowsHookEx(old);
+                            }
+                        }
+                        continue;
+                    }
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
             })
             .expect("thread hook keyboard");
+    }
+
+    /// Meminta thread hook memasang ulang hook-nya.
+    pub fn refresh() {
+        let id = THREAD_ID.load(Ordering::SeqCst);
+        if id != 0 {
+            let _ = unsafe { PostThreadMessageW(id, WM_REHOOK, WPARAM(0), LPARAM(0)) };
+        }
     }
 }
 
