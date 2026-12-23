@@ -49,13 +49,35 @@ fn parse_args() -> Args {
     }
 }
 
+/// Folder log: `%LOCALAPPDATA%\USB Exam\log` (folder sementara jika tidak ada).
+fn log_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("USB Exam")
+        .join("log")
+}
+
+/// Log ditulis ke file, karena build rilis tidak punya jendela konsol.
+/// Satu file per jalan; file jalan sebelumnya disimpan sebagai `.old`.
+/// Isi log tidak memuat password (lihat NFR-PRV-03).
 fn init_logging() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("USB_EXAM_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    tracing_subscriber::fmt()
+    let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_target(false)
-        .init();
+        .with_target(false);
+
+    let dir = log_dir();
+    let file = std::fs::create_dir_all(&dir).ok().and_then(|()| {
+        let path = dir.join("usb-exam.log");
+        let _ = std::fs::rename(&path, dir.join("usb-exam.old.log"));
+        std::fs::File::create(path).ok()
+    });
+    match file {
+        Some(f) => builder.with_ansi(false).with_writer(Mutex::new(f)).init(),
+        None => builder.init(),
+    }
 }
 
 fn main() {
@@ -154,7 +176,26 @@ fn main() {
             }
 
             let resize_handle = handle.clone();
+            let windowed = options.windowed;
             window.on_window_event(move |event| {
+                // FR-LCK-02: jika jendela ujian kehilangan fokus (mis. Alt+Tab lolos),
+                // fokus langsung diambil kembali, tidak menunggu pemantau 2 detik.
+                if let WindowEvent::Focused(false) = event {
+                    let phase = {
+                        let state = resize_handle.state::<AppState>();
+                        let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
+                        s.phase
+                    };
+                    if !windowed && matches!(phase, Phase::Exam | Phase::QuitPassword) {
+                        let app = resize_handle.clone();
+                        std::thread::spawn(move || {
+                            // Fokus bisa hanya berpindah ke webview di jendela ini;
+                            // `refocus` memeriksa jendela mana yang benar-benar di depan.
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                            browser::refocus(&app);
+                        });
+                    }
+                }
                 if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
                     let overlay = {
                         let state = resize_handle.state::<AppState>();

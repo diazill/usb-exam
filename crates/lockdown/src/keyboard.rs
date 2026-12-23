@@ -123,6 +123,9 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 static HOOKED: AtomicBool = AtomicBool::new(false);
 /// Jumlah tombol yang ditahan sejak hitungan terakhir direset (untuk cek laptop).
 static BLOCKED: AtomicU32 = AtomicU32::new(0);
+/// Jumlah Alt+Tab yang sampai ke hook (diblokir atau tidak). Untuk diagnosis:
+/// jika Alt+Tab ditekan tapi angka ini 0, hook tidak menerima tombol sama sekali.
+static ALT_TAB_SEEN: AtomicU32 = AtomicU32::new(0);
 
 /// Memasang hook (sekali) dan mulai memblokir sesuai aturan.
 pub fn enable(rules: KeyRules) {
@@ -162,8 +165,14 @@ pub fn blocked_count() -> u32 {
     BLOCKED.load(Ordering::SeqCst)
 }
 
+/// Jumlah Alt+Tab yang sampai ke hook sejak `reset_blocked_count`.
+pub fn alt_tab_seen() -> u32 {
+    ALT_TAB_SEEN.load(Ordering::SeqCst)
+}
+
 pub fn reset_blocked_count() {
     BLOCKED.store(0, Ordering::SeqCst);
+    ALT_TAB_SEEN.store(0, Ordering::SeqCst);
 }
 
 /// Aturan ketat untuk tes keyboard di layar "Cek laptop".
@@ -190,7 +199,7 @@ mod sys {
 
 #[cfg(windows)]
 mod sys {
-    use super::{KeyRules, BLOCKED, ENABLED, HOOKED, RULES};
+    use super::{KeyRules, ALT_TAB_SEEN, BLOCKED, ENABLED, HOOKED, RULES, VK_TAB};
     use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -210,6 +219,9 @@ mod sys {
             let alt = kb.flags.0 & LLKHF_ALTDOWN.0 != 0;
             let ctrl = unsafe { GetAsyncKeyState(i32::from(VK_CONTROL.0)) } < 0;
             let shift = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) } < 0;
+            if kb.vkCode == VK_TAB && alt && kb.flags.0 & LLKHF_UP.0 == 0 {
+                ALT_TAB_SEEN.fetch_add(1, Ordering::Relaxed);
+            }
             let rules = KeyRules::from_bits(RULES.load(Ordering::Relaxed));
             if rules.blocks(kb.vkCode, alt, ctrl, shift) {
                 // Hanya saat ditekan, supaya satu tekanan dihitung sekali.

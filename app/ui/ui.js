@@ -20,10 +20,7 @@
     block: $("block"), blockList: $("block-list"), blockError: $("block-error"),
     baasiForm: $("baasi-form"), baasiCode: $("baasi-code"), baasiSubmit: $("btn-baasi"),
     blockQuit: $("btn-block-quit"), blockAction: $("btn-block-action"),
-    wifiBtn: $("btn-wifi"), wifi: $("wifi"), wifiList: $("wifi-list"), wifiForm: $("wifi-form"),
-    wifiLabel: $("wifi-label"), wifiPassword: $("wifi-password"), wifiStatus: $("wifi-status"),
-    wifiConnect: $("btn-wifi-connect"), wifiCancel: $("btn-wifi-cancel"),
-    wifiRefresh: $("btn-wifi-refresh"), wifiClose: $("btn-wifi-close"),
+    wifiBtn: $("btn-wifi"),
     back: $("btn-back"), home: $("btn-home"), reload: $("btn-reload"), quit: $("btn-quit"),
     toast: $("toast"), clock: $("clock"), version: $("version")
   };
@@ -93,9 +90,8 @@
     el.version.textContent = state.version;
 
     var block = state.phase === "exam" ? state.block : null;
-    var wifiOpen = state.phase === "exam" && !block && state.wifiOpen;
-    var notice = state.phase === "exam" && !block && !wifiOpen ? state.notice : null;
-    var toolbarOnly = state.phase === "exam" && !notice && !block && !wifiOpen;
+    var notice = state.phase === "exam" && !block ? state.notice : null;
+    var toolbarOnly = state.phase === "exam" && !notice && !block;
     show(el.toolbar, toolbarOnly);
     show(el.overlay, !toolbarOnly);
 
@@ -103,6 +99,7 @@
     show(el.reload, state.showReload);
     show(el.clock, state.showTime);
     show(el.wifiBtn, state.showWifi);
+    el.wifiBtn.setAttribute("aria-pressed", state.wifiOpen ? "true" : "false");
     show(el.quit, state.canQuit);
 
     el.error.textContent = "";
@@ -115,8 +112,6 @@
       JSON.stringify(block) === JSON.stringify(previous.block);
     if (!sameBlock) { el.blockError.textContent = ""; }
     show(el.block, false);
-    var wasWifi = previous && previous.wifiOpen;
-    show(el.wifi, false);
 
     // Peringatan jam salah: tampil di layar awal, sebelum siakad gagal dibuka.
     var warnClock = !!state.clockWarning && (state.phase === "entry_password" || state.phase === "no_config");
@@ -125,14 +120,6 @@
 
     if (block) {
       renderBlock(state);
-      return;
-    }
-
-    if (wifiOpen) {
-      el.title.textContent = "Wi-Fi";
-      el.subtitle.textContent = "Pilih jaringan. Halaman ujian tetap aman di belakang.";
-      show(el.wifi, true);
-      if (!wasWifi) { wifiLoad(true); }
       return;
     }
 
@@ -259,20 +246,23 @@
   el.keytest.addEventListener("click", function () {
     el.keytest.disabled = true;
     var left = 15;
-    var update = function (count) {
+    var update = function (r) {
       el.keytestStatus.textContent = "Tekan Alt+Tab, tombol Windows, Ctrl+Esc, atau PrintScreen sekarang (" +
-        left + " detik). Ditahan: " + count + " kali.";
+        left + " detik). Ditahan: " + r.blocked + " kali.";
     };
-    update(0);
+    update({ blocked: 0, altTabSeen: 0 });
     keyTimer = setInterval(function () {
       left = Math.max(0, left - 1);
       invoke("keyboard_blocked").then(update).catch(function () {});
     }, 1000);
     invoke("keyboard_test")
-      .then(function (count) {
-        el.keytestStatus.textContent = count > 0
-          ? "✓ Kunci keyboard bekerja: " + count + " tekanan tombol ditahan."
-          : "Tidak ada tombol yang ditahan. Coba lagi dan tekan tombol Windows atau Alt+Tab selama tes.";
+      .then(function (r) {
+        var base = r.blocked > 0
+          ? "✓ " + r.blocked + " tekanan tombol ditahan."
+          : "Tidak ada tombol yang ditahan.";
+        el.keytestStatus.textContent = base + " Alt+Tab sampai ke pengunci: " + r.altTabSeen +
+          " kali. Jika Alt+Tab tetap berpindah jendela, foto layar ini dan kirim file log " +
+          "(%LOCALAPPDATA%\\USB Exam\\log\\usb-exam.log).";
       })
       .catch(function (e) { el.keytestStatus.textContent = errorText(e); })
       .finally(function () { clearInterval(keyTimer); el.keytest.disabled = false; });
@@ -353,109 +343,34 @@
     invoke("request_quit").then(render).catch(function (e) { el.blockError.textContent = errorText(e); });
   });
 
-  // ---- Wi-Fi ----
-  var wifiSelected = null;
-  var wifiTimer = null;
-
-  function bars(signal) {
-    return signal >= 75 ? "▂▄▆█" : signal >= 50 ? "▂▄▆" : signal >= 25 ? "▂▄" : "▂";
-  }
-
-  function wifiRender(list) {
-    el.wifiList.textContent = "";
-    if (!list.length) {
-      var li = document.createElement("li");
-      li.textContent = "Tidak ada jaringan. Tekan \"Muat ulang daftar\".";
-      el.wifiList.appendChild(li);
-      return;
-    }
-    list.forEach(function (n) {
-      var li = document.createElement("li");
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = n.connected ? "" : "secondary";
-      if (wifiSelected && wifiSelected.ssid === n.ssid) { b.setAttribute("aria-current", "true"); }
-      var name = document.createElement("span");
-      name.textContent = n.ssid;
-      var meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = (n.connected ? "Tersambung · " : n.saved ? "Tersimpan · " : "") +
-        (n.secured ? "🔒 " : "") + bars(n.signal);
-      b.appendChild(name);
-      b.appendChild(meta);
-      b.addEventListener("click", function () { wifiChoose(n); });
-      li.appendChild(b);
-      el.wifiList.appendChild(li);
-    });
-  }
-
-  function wifiLoad(rescan) {
-    el.wifiStatus.textContent = rescan ? "Mencari jaringan…" : "";
-    invoke("wifi_list", { rescan: !!rescan })
-      .then(function (list) {
-        wifiRender(list);
-        if (rescan) {
-          el.wifiStatus.textContent = "";
-          // Hasil pemindaian baru tersedia beberapa detik kemudian.
-          clearTimeout(wifiTimer);
-          wifiTimer = setTimeout(function () { if (!el.wifi.hidden) { wifiLoad(false); } }, 4000);
-        }
-      })
-      .catch(function (e) { el.wifiStatus.textContent = errorText(e); });
-  }
-
-  function wifiChoose(n) {
-    wifiSelected = n;
-    el.wifiStatus.textContent = "";
-    if (n.connected) { el.wifiStatus.textContent = "Sudah tersambung ke " + n.ssid + "."; return; }
-    if (n.unsupported) {
-      el.wifiStatus.textContent = "Jaringan ini butuh login khusus. Sambungkan sekali lewat Windows sebelum ujian.";
-      return;
-    }
-    if (n.needsPassword) {
-      el.wifiLabel.textContent = "Password Wi-Fi " + n.ssid;
-      el.wifiPassword.value = "";
-      show(el.wifiForm, true);
-      el.wifiPassword.focus();
-      return;
-    }
-    wifiConnect(n.ssid, null);
-  }
-
-  function wifiConnect(ssid, password) {
-    el.wifiConnect.disabled = true;
-    el.wifiStatus.textContent = "Menyambung ke " + ssid + "…";
-    invoke("wifi_connect", { ssid: ssid, password: password })
-      .then(function () {
-        show(el.wifiForm, false);
-        el.wifiPassword.value = "";
-        el.wifiStatus.textContent = "Menyambung ke " + ssid + "… tunggu sebentar.";
-        clearTimeout(wifiTimer);
-        wifiTimer = setTimeout(function () { if (!el.wifi.hidden) { wifiLoad(false); el.wifiStatus.textContent = ""; } }, 5000);
-      })
-      .catch(function (e) { el.wifiStatus.textContent = errorText(e); })
-      .finally(function () { el.wifiConnect.disabled = false; });
-  }
-
-  el.wifiForm.addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    if (wifiSelected) { wifiConnect(wifiSelected.ssid, el.wifiPassword.value); }
-  });
-  el.wifiCancel.addEventListener("click", function () {
-    show(el.wifiForm, false);
-    el.wifiPassword.value = "";
-    wifiSelected = null;
-  });
-  el.wifiRefresh.addEventListener("click", function () { wifiLoad(true); });
   el.wifiBtn.addEventListener("click", function () {
-    invoke("wifi_panel", { open: true }).then(render).catch(function (e) { toast(errorText(e)); });
+    var open = !(current && current.wifiOpen);
+    invoke("wifi_panel", { open: open }).then(render).catch(function (e) { toast(errorText(e)); });
   });
-  el.wifiClose.addEventListener("click", function () {
-    clearTimeout(wifiTimer);
-    show(el.wifiForm, false);
-    el.wifiPassword.value = "";
-    wifiSelected = null;
-    invoke("wifi_panel", { open: false }).then(render).catch(function () {});
+
+  // ---- Bantuan kolom password: Num Lock / Caps Lock, tahan untuk melihat ----
+  Array.prototype.forEach.call(document.querySelectorAll(".pw"), function (box) {
+    var input = box.querySelector("input");
+    var reveal = box.querySelector(".reveal");
+    var warn = box.nextElementSibling;
+    function checkLocks(e) {
+      if (!e.getModifierState) { return; }
+      var msgs = [];
+      if (e.getModifierState("CapsLock")) { msgs.push("Caps Lock menyala: huruf jadi kapital."); }
+      if (e.getModifierState("NumLock")) {
+        msgs.push("Num Lock menyala: di beberapa laptop huruf U I O J K L M berubah jadi angka.");
+      }
+      warn.textContent = msgs.join(" ");
+      show(warn, msgs.length > 0);
+    }
+    input.addEventListener("keydown", checkLocks);
+    input.addEventListener("keyup", checkLocks);
+    function hide() { input.type = "password"; }
+    reveal.addEventListener("pointerdown", function (e) { e.preventDefault(); input.type = "text"; });
+    ["pointerup", "pointerleave", "pointercancel", "blur"].forEach(function (ev) {
+      reveal.addEventListener(ev, hide);
+    });
+    input.addEventListener("blur", hide);
   });
 
   function toast(text) {

@@ -276,6 +276,6 @@ impl Session {
 
     /// Apakah webview UI harus menutupi seluruh jendela.
     pub fn needs_overlay(&self) -> bool {
-        self.phase != Phase::Exam || self.notice.is_some() || self.block.is_some() || self.wifi_open
+        self.phase != Phase::Exam || self.notice.is_some() || self.block.is_some()
     }
 }

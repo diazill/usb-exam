@@ -11,6 +11,7 @@
 
 pub mod display;
 pub mod environment;
+pub mod focus;
 pub mod keyboard;
 pub mod processes;
 pub mod wifi;

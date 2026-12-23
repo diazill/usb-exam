@@ -16,7 +16,12 @@
       <button id="btn-reload" type="button" title="Muat ulang" hidden>⟳ Muat ulang</button>
     </div>
     <span id="toast" role="status" aria-live="polite"></span>
-    <button id="btn-wifi" type="button" title="Wi-Fi" hidden>Wi-Fi</button>
+    <button id="btn-wifi" type="button" title="Wi-Fi" aria-label="Wi-Fi" hidden>
+      <svg class="wifi-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2.5 9.2a13.5 13.5 0 0 1 19 0"/><path d="M5.6 12.4a9.2 9.2 0 0 1 12.8 0"/>
+        <path d="M8.7 15.6a4.8 4.8 0 0 1 6.6 0"/><circle cx="12" cy="19" r="1.4"/>
+      </svg>
+    </button>
     <span id="clock" hidden></span>
     <button id="btn-quit" type="button" class="danger" hidden>Keluar</button>
   </header>
@@ -30,7 +35,11 @@
 
       <form id="password-form" hidden autocomplete="off">
         <label for="password" id="password-label">Password</label>
-        <input id="password" type="password" autocomplete="off" spellcheck="false" required>
+        <div class="pw">
+          <input id="password" type="password" autocomplete="off" spellcheck="false" required>
+          <button type="button" class="secondary reveal" title="Tahan untuk melihat">Lihat</button>
+        </div>
+        <p class="lock-warning warning" hidden></p>
         <p id="error" class="error" role="alert"></p>
         <div class="row">
           <button id="btn-cancel" type="button" class="secondary">Batal</button>
@@ -72,30 +81,16 @@
         <button id="btn-retry" type="button">Coba lagi</button>
       </div>
 
-      <!-- Panel Wi-Fi -->
-      <div id="wifi" hidden>
-        <ul id="wifi-list"></ul>
-        <form id="wifi-form" hidden autocomplete="off">
-          <label for="wifi-password" id="wifi-label">Password Wi-Fi</label>
-          <input id="wifi-password" type="password" autocomplete="off" spellcheck="false">
-          <div class="row">
-            <button id="btn-wifi-cancel" type="button" class="secondary">Batal</button>
-            <button id="btn-wifi-connect" type="submit">Sambungkan</button>
-          </div>
-        </form>
-        <p id="wifi-status" role="status" aria-live="polite"></p>
-        <div class="row">
-          <button id="btn-wifi-refresh" type="button" class="secondary">Muat ulang daftar</button>
-          <button id="btn-wifi-close" type="button">Kembali ke ujian</button>
-        </div>
-      </div>
-
       <!-- Layar kunci (aplikasi terlarang, layar, VM, remote) -->
       <div id="block" hidden>
         <ul id="block-list"></ul>
         <form id="baasi-form" hidden autocomplete="off">
           <label for="baasi-code">Sandi BAASI (diketik petugas BAASI)</label>
-          <input id="baasi-code" type="password" autocomplete="off" spellcheck="false" required>
+          <div class="pw">
+            <input id="baasi-code" type="password" autocomplete="off" spellcheck="false" required>
+            <button type="button" class="secondary reveal" title="Tahan untuk melihat">Lihat</button>
+          </div>
+          <p class="lock-warning warning" hidden></p>
           <div class="row">
             <button id="btn-baasi" type="submit">Buka</button>
           </div>

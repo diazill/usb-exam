@@ -31,13 +31,13 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 | Fitur | Cara | Catatan |
 |---|---|---|
 | Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk) | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Ctrl+Alt+Del dan Windows+L **tidak bisa** diblokir dengan hook (Tahap 3). |
-| Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*, fokus dikembalikan setiap 2 detik | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
+| Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*. Jika jendela lain sampai ke depan (mis. Alt+Tab lolos), fokus langsung diambil kembali; pemantau juga memeriksa setiap 2 detik | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
 | Anti tangkap layar (FR-LCK-03) | `SetWindowDisplayAffinity` (lewat Tauri `set_content_protected`) | Screenshot/rekam layar/aplikasi meeting melihat jendela hitam. |
 | Aplikasi terlarang (FR-LCK-04, 11) | Daftar proses setiap 2 detik | Daftar = `prohibitedProcesses` di config **+ daftar bawaan** aplikasi remote (AnyDesk, RustDesk, UltraViewer, TeamViewer, Parsec, VNC, spacedesk, dll.). Ada tombol "Tutup aplikasi". |
 | Layar (FR-LCK-05) | `QueryDisplayConfig` (jalur tampilan aktif) | Mode Duplicate tetap terhitung 2 layar. Ada tombol "Pakai layar laptop saja" (= Windows+P → PC screen only). |
 | Mesin virtual (FR-LCK-06) | Vendor hypervisor (CPUID) + data BIOS | Bit hypervisor saja **tidak** dipakai, karena Windows 11 dengan VBS/Memory integrity juga menyalakannya. |
 | Remote Desktop (FR-LCK-07) | `SM_REMOTESESSION`, `SM_REMOTECONTROL` | |
-| Wi-Fi dari dalam aplikasi | Native Wi-Fi API (`WlanGetAvailableNetworkList`, `WlanConnect`) | Hanya jika config `allowWlan` = ya. Tombol "Wi-Fi" di bilah atas: daftar jaringan, sambung, password Wi-Fi (WPA/WPA2/WPA3-Personal). Jaringan enterprise harus sudah pernah disambungkan lewat Windows. Halaman ujian tersembunyi selama panel terbuka. |
+| Wi-Fi dari dalam aplikasi | Native Wi-Fi API (`WlanGetAvailableNetworkList`, `WlanConnect`) | Hanya jika config `allowWlan` = ya. Ikon Wi-Fi di bilah atas membuka panel di sisi kanan (seperti SEB); halaman ujian tetap terlihat di kiri. Daftar jaringan, sambung, password Wi-Fi (WPA/WPA2/WPA3-Personal). Jaringan enterprise harus sudah pernah disambungkan lewat Windows. Panel memakai webview tersendiri (`wifi`) yang hanya boleh memanggil perintah Wi-Fi. |
 
 Selama ada pelanggaran, halaman ujian **disembunyikan** dan layar kunci tampil. Ujian lanjut sendiri setelah masalahnya selesai.
 
@@ -57,6 +57,7 @@ Beberapa laptop tidak melaporkan jenis layarnya ke Windows (mis. driver grafis b
 
 - Aplikasi hanya menyimpan **hash** sandi BAASI (PBKDF2-SHA256, 600.000 putaran, garam acak) di `app/src-tauri/src/baasi.rs`. Sandinya sendiri tidak ada di repo.
 - Salah 5 kali → sandi tidak diterima selama 1 menit. Setiap pemakaian dicatat di log.
+- Kolom sandi memberi peringatan jika **Num Lock** atau **Caps Lock** menyala. Di laptop dengan angka di tombol U I O J K L M (mis. Acer), Num Lock mengubah huruf itu menjadi angka sehingga sandi selalu salah. Tombol **"Lihat"** (tahan) menampilkan ketikan sesaat.
 - Kelemahan yang disadari:
   - Sandi diketik di laptop mahasiswa, jadi bisa diintip. Petugas sebaiknya menutupi keyboard.
   - Hash bisa diambil dari file `.exe`. Sandi yang pendek/mudah ditebak bisa dipecahkan. Gunakan sandi panjang.
@@ -124,9 +125,15 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K16 | Sandi salah 5 kali | Ditolak, tunggu 1 menit |
 | K17 | Keluar dengan password keluar | Semua tombol normal lagi |
 | K18 | Tombol Wi-Fi → pindah ke jaringan lain (termasuk yang butuh password) | Tersambung tanpa keluar dari USB Exam |
-| K19 | Panel Wi-Fi terbuka | Soal tidak terlihat; "Kembali ke ujian" menampilkannya lagi |
+| K19 | Panel Wi-Fi terbuka | Panel di kanan, soal tetap terlihat di kiri; "Tutup" atau Esc menutup panel |
 | K20 | Buka USB Exam tanpa file | Layar awal: tombol pilih file + hasil cek laptop |
 | K21 | "Tes keyboard", lalu tekan tombol Windows/Alt+Tab | Tidak terjadi apa-apa; jumlah tombol ditahan bertambah; setelah 15 detik tombol normal lagi |
 | K22 | Pilih file `.seb` dari tombol | Layar password masuk; "Batal" kembali ke layar awal |
 | K23 | Klik dua kali file `.seb` lain saat ujian berjalan | Ditolak; ujian tetap berjalan |
 | K24 | Layar awal tanpa menekan apa pun | Pilihan "Untuk petugas BAASI" tidak terlihat; Ctrl+Shift+B memunculkannya |
+| K25 | Sandi BAASI dengan Num Lock menyala | Peringatan Num Lock tampil di bawah kolom sandi |
+| K26 | Saat ujian, Alt+Tab (jika lolos) atau klik jendela lain | Jendela ujian kembali ke depan dalam sekejap |
+
+## 7. File log
+
+Log ditulis ke `%LOCALAPPDATA%\USB Exam\log\usb-exam.log` (jalan sebelumnya: `usb-exam.old.log`). Isinya kejadian penting (config dibuka, layar kunci, tes keyboard, fokus diambil kembali, domain yang diblokir), **tanpa** password. Kirim file ini ke tim IT jika ada masalah.

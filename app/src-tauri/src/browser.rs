@@ -19,6 +19,19 @@ use crate::session::ActiveExam;
 pub const WINDOW: &str = "main";
 pub const UI: &str = "ui";
 pub const CONTENT: &str = "content";
+/// Panel Wi-Fi di sisi kanan (dibuat saat dibuka, ditutup saat selesai).
+pub const WIFI: &str = "wifi";
+
+/// Lebar panel Wi-Fi (logical pixel).
+const WIFI_PANEL_WIDTH: f64 = 340.0;
+
+/// Panel Wi-Fi sedang dipakai. Tidak memakai `get_webview(WIFI)`, karena
+/// penutupan webview baru selesai sesaat kemudian.
+static WIFI_PANEL_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn wifi_panel_open() -> bool {
+    WIFI_PANEL_OPEN.load(std::sync::atomic::Ordering::SeqCst)
+}
 
 /// Tinggi bilah alat (logical pixel).
 const TOOLBAR_HEIGHT: f64 = 44.0;
@@ -138,6 +151,41 @@ pub fn create_window(app: &AppHandle, opts: &LaunchOptions) -> tauri::Result<Win
         }
     });
     Ok(window)
+}
+
+/// Mengambil kembali fokus jika jendela ujian tidak lagi di depan
+/// (mis. Alt+Tab lolos). Tidak melakukan apa-apa jika jendela masih di depan,
+/// supaya ketikan di halaman ujian tidak terganggu.
+pub fn refocus(app: &AppHandle) {
+    let Some(window) = app.get_window(WINDOW) else {
+        return;
+    };
+    #[cfg(windows)]
+    let ours = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let ours = 0isize;
+    if lockdown::focus::is_foreground(ours) {
+        return;
+    }
+    tracing::info!("jendela ujian tidak di depan; fokus diambil kembali");
+    let _ = window.set_focus();
+    // Ketikan kembali ke webview yang sedang dipakai.
+    // Jangan dipanggil saat kunci sesi sedang dipegang.
+    let overlay = {
+        let state = app.state::<crate::commands::AppState>();
+        let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
+        s.needs_overlay()
+    };
+    let target = if overlay {
+        app.get_webview(UI)
+    } else if wifi_panel_open() {
+        app.get_webview(WIFI)
+    } else {
+        app.get_webview(CONTENT)
+    };
+    if let Some(w) = target {
+        let _ = w.set_focus();
+    }
 }
 
 /// Menampilkan jendela setelah UI siap, dengan ukuran webview yang benar.
@@ -297,10 +345,73 @@ fn content_bounds(window: &Window) -> tauri::Result<(LogicalPosition<f64>, Logic
     let size = window
         .inner_size()?
         .to_logical::<f64>(window.scale_factor()?);
+    let panel = if wifi_panel_open() {
+        WIFI_PANEL_WIDTH
+    } else {
+        0.0
+    };
     Ok((
         LogicalPosition::new(0.0, TOOLBAR_HEIGHT),
-        LogicalSize::new(size.width, (size.height - TOOLBAR_HEIGHT).max(0.0)),
+        LogicalSize::new(
+            (size.width - panel).max(0.0),
+            (size.height - TOOLBAR_HEIGHT).max(0.0),
+        ),
     ))
+}
+
+fn wifi_bounds(window: &Window) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f64>)> {
+    let size = window
+        .inner_size()?
+        .to_logical::<f64>(window.scale_factor()?);
+    let width = WIFI_PANEL_WIDTH.min(size.width);
+    Ok((
+        LogicalPosition::new(size.width - width, TOOLBAR_HEIGHT),
+        LogicalSize::new(width, (size.height - TOOLBAR_HEIGHT).max(0.0)),
+    ))
+}
+
+/// Membuka/menutup panel Wi-Fi. Halaman ujian dipersempit, tidak ditutup
+/// (seperti ikon Wi-Fi di SEB).
+pub fn wifi_panel(
+    app: &AppHandle,
+    open: bool,
+    opts: &LaunchOptions,
+    overlay: bool,
+) -> tauri::Result<()> {
+    if !open {
+        return close_wifi_panel(app, overlay);
+    }
+    WIFI_PANEL_OPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+    if app.get_webview(WIFI).is_none() {
+        let window = app.get_window(WINDOW).ok_or(tauri::Error::WindowNotFound)?;
+        let (pos, size) = wifi_bounds(&window)?;
+        let panel = WebviewBuilder::new(WIFI, WebviewUrl::App("wifi.html".into()))
+            .data_directory(profile_dir())
+            .additional_browser_args(&browser_args(opts))
+            .background_color(BACKGROUND)
+            .devtools(cfg!(debug_assertions));
+        window.add_child(panel, pos, size)?;
+    }
+    layout(app, overlay)?;
+    if let Some(panel) = app.get_webview(WIFI) {
+        let _ = panel.set_focus();
+    }
+    Ok(())
+}
+
+/// Menutup panel Wi-Fi (jika terbuka) dan mengembalikan lebar halaman ujian.
+/// Tidak membaca sesi, jadi aman dipanggil saat kunci sesi sedang dipegang.
+pub fn close_wifi_panel(app: &AppHandle, overlay: bool) -> tauri::Result<()> {
+    let was_open = WIFI_PANEL_OPEN.swap(false, std::sync::atomic::Ordering::SeqCst);
+    if let Some(panel) = app.get_webview(WIFI) {
+        // Disembunyikan dulu supaya langsung hilang; penutupan menyusul.
+        let _ = panel.hide();
+        panel.close()?;
+    }
+    if was_open {
+        layout(app, overlay)?;
+    }
+    Ok(())
 }
 
 /// Mengatur ukuran kedua webview.
@@ -323,6 +434,17 @@ pub fn layout(app: &AppHandle, overlay: bool) -> tauri::Result<()> {
         ui.set_position(LogicalPosition::new(0.0, 0.0))?;
         ui.set_size(LogicalSize::new(size.width, ui_height))?;
     }
+    let panel = app.get_webview(WIFI).filter(|_| wifi_panel_open());
+    if let Some(panel) = &panel {
+        if overlay {
+            panel.hide()?;
+        } else {
+            let (pos, sz) = wifi_bounds(&window)?;
+            panel.set_position(pos)?;
+            panel.set_size(sz)?;
+            panel.show()?;
+        }
+    }
     if let Some(content) = content {
         if overlay {
             content.hide()?;
@@ -331,7 +453,10 @@ pub fn layout(app: &AppHandle, overlay: bool) -> tauri::Result<()> {
             content.set_position(pos)?;
             content.set_size(sz)?;
             content.show()?;
-            content.set_focus()?;
+            // Saat panel Wi-Fi terbuka, ketikan (password Wi-Fi) ada di panel.
+            if panel.is_none() {
+                content.set_focus()?;
+            }
         }
     }
     Ok(())

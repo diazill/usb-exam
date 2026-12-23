@@ -12,7 +12,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, Url, Webview};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::browser::{self, LaunchOptions, CONTENT, UI, WINDOW};
+use crate::browser::{self, LaunchOptions, CONTENT, UI, WIFI, WINDOW};
 use crate::check::CheckItem;
 use crate::guard::{self, Checker};
 use crate::session::{ActiveExam, Block, Phase, Session, UiState};
@@ -62,6 +62,15 @@ fn only_ui(webview: &Webview) -> Result<(), String> {
             "perintah dipanggil dari webview yang tidak diizinkan"
         );
         Err("Tidak diizinkan.".into())
+    }
+}
+
+/// Untuk perintah Wi-Fi: UI lokal atau panel Wi-Fi.
+fn only_ui_or_wifi(webview: &Webview) -> Result<(), String> {
+    if webview.label() == WIFI {
+        Ok(())
+    } else {
+        only_ui(webview)
     }
 }
 
@@ -170,6 +179,7 @@ pub fn request_quit(
             }
             s.phase = Phase::QuitPassword;
             s.wifi_open = false;
+            let _ = browser::close_wifi_panel(&app, true);
             browser::layout(&app, true).map_err(|e| e.to_string())?;
         }
         Phase::QuitPassword => {}
@@ -373,7 +383,7 @@ fn wifi_allowed(state: &AppState) -> Result<(), String> {
     }
 }
 
-/// Membuka/menutup panel Wi-Fi (menutupi halaman ujian selama terbuka).
+/// Membuka/menutup panel Wi-Fi di sisi kanan (halaman ujian tetap terlihat).
 #[tauri::command]
 pub fn wifi_panel(
     app: AppHandle,
@@ -381,14 +391,19 @@ pub fn wifi_panel(
     state: State<'_, AppState>,
     open: bool,
 ) -> Result<UiState, String> {
-    only_ui(&webview)?;
+    only_ui_or_wifi(&webview)?;
     if open {
         wifi_allowed(&state)?;
     }
-    let mut s = lock(&state);
-    s.wifi_open = open;
-    browser::layout(&app, s.needs_overlay()).map_err(|e| e.to_string())?;
-    Ok(s.ui_state())
+    let ui = {
+        let mut s = lock(&state);
+        s.wifi_open = open && s.block.is_none();
+        s.ui_state()
+    };
+    let overlay = lock(&state).needs_overlay();
+    browser::wifi_panel(&app, ui.wifi_open, &state.options, overlay).map_err(|e| e.to_string())?;
+    push_state(&app, &lock(&state));
+    Ok(ui)
 }
 
 #[tauri::command]
@@ -397,7 +412,7 @@ pub async fn wifi_list(
     state: State<'_, AppState>,
     rescan: bool,
 ) -> Result<Vec<WifiItem>, String> {
-    only_ui(&webview)?;
+    only_ui_or_wifi(&webview)?;
     wifi_allowed(&state)?;
     let list = tauri::async_runtime::spawn_blocking(move || lockdown::wifi::networks(rescan))
         .await
@@ -423,7 +438,7 @@ pub async fn wifi_connect(
     ssid: String,
     password: Option<String>,
 ) -> Result<(), String> {
-    only_ui(&webview)?;
+    only_ui_or_wifi(&webview)?;
     wifi_allowed(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         lockdown::wifi::connect(&ssid, password.as_deref()).map_err(|e| {
@@ -557,6 +572,21 @@ pub async fn check_laptop(
         .map_err(|e| e.to_string())
 }
 
+/// Hasil tes keyboard.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyTest {
+    blocked: u32,
+    alt_tab_seen: u32,
+}
+
+fn key_test_now() -> KeyTest {
+    KeyTest {
+        blocked: lockdown::keyboard::blocked_count(),
+        alt_tab_seen: lockdown::keyboard::alt_tab_seen(),
+    }
+}
+
 /// Lama tes keyboard di layar "Cek laptop".
 const KEY_TEST: Duration = Duration::from_secs(15);
 static KEY_TEST_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -564,7 +594,10 @@ static KEY_TEST_RUNNING: AtomicBool = AtomicBool::new(false);
 /// Tes keyboard: selama 15 detik Alt+Tab, tombol Windows, dsb. diblokir.
 /// Mengembalikan jumlah tombol yang berhasil ditahan.
 #[tauri::command]
-pub async fn keyboard_test(webview: Webview, state: State<'_, AppState>) -> Result<u32, String> {
+pub async fn keyboard_test(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<KeyTest, String> {
     only_ui(&webview)?;
     ensure_before_exam(&state)?;
     if KEY_TEST_RUNNING.swap(true, Ordering::SeqCst) {
@@ -582,16 +615,21 @@ pub async fn keyboard_test(webview: Webview, state: State<'_, AppState>) -> Resu
         lockdown::keyboard::disable();
     }
     KEY_TEST_RUNNING.store(false, Ordering::SeqCst);
-    let blocked = lockdown::keyboard::blocked_count();
-    tracing::info!(ditahan = blocked, "tes keyboard selesai");
-    Ok(blocked)
+    let result = key_test_now();
+    tracing::info!(
+        ditahan = result.blocked,
+        alt_tab_terlihat = result.alt_tab_seen,
+        hook = lockdown::keyboard::hooked(),
+        "tes keyboard selesai"
+    );
+    Ok(result)
 }
 
 /// Jumlah tombol yang ditahan selama tes keyboard (dibaca berkala oleh UI).
 #[tauri::command]
-pub fn keyboard_blocked(webview: Webview) -> Result<u32, String> {
+pub fn keyboard_blocked(webview: Webview) -> Result<KeyTest, String> {
     only_ui(&webview)?;
-    Ok(lockdown::keyboard::blocked_count())
+    Ok(key_test_now())
 }
 
 /// Tidur tanpa memblokir thread (perintah async Tauri berjalan di runtime tokio).

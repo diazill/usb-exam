@@ -135,6 +135,11 @@ pub fn check_now(app: &AppHandle, checker: &Checker) {
         }
         let outcome = checker.evaluate(s.guard.display_approved);
         if apply(s, outcome) {
+            if s.block.is_some() && s.wifi_open {
+                // Layar kunci menggantikan panel Wi-Fi.
+                s.wifi_open = false;
+                let _ = browser::close_wifi_panel(app, true);
+            }
             let _ = browser::layout(app, s.needs_overlay());
             let _ = app.emit_to(UI, "state", s.ui_state());
         }
@@ -195,11 +200,7 @@ fn spawn_monitor(app: AppHandle, checker: Arc<Checker>, windowed: bool) {
             if !windowed {
                 // Hook keyboard bisa dicabut Windows diam-diam; pasang ulang.
                 keyboard::refresh();
-                if let Some(w) = app.get_window(WINDOW) {
-                    if !w.is_focused().unwrap_or(true) {
-                        let _ = w.set_focus();
-                    }
-                }
+                browser::refocus(&app);
             }
         })
         .expect("thread pemantau");
