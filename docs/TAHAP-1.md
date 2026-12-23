@@ -130,7 +130,7 @@ Laptop: Windows 10, RAM 2 GB, HDD (di bawah target minimal 4 GB). Dijalankan den
 | Password masuk → siakad layar penuh + bilah alat | ✅ |
 | Login siakad (username/password) | ✅ |
 | Login Google (T1) | ✅ Google menerima USB Exam (sampai kolom password, diuji dengan akun Gmail) |
-| CBT → spada | ⏳ belum bisa (tidak ada ujian aktif; sertifikat spada kedaluwarsa) |
+| CBT → spada | ⏳ belum bisa (belum ada ujian aktif) |
 | RAM USB Exam di halaman login siakad | **104 MB** (1 proses aplikasi + 4 proses WebView2) — belum dibandingkan SEB |
 | Kondisi laptop saat uji | Memory 88%, Disk 100% (Windows Defender memindai file baru) |
 
