@@ -261,8 +261,8 @@
           ? "✓ " + r.blocked + " tekanan tombol ditahan."
           : "Tidak ada tombol yang ditahan.";
         el.keytestStatus.textContent = base + " Alt+Tab sampai ke pengunci: " + r.altTabSeen +
-          " kali. Jika Alt+Tab tetap berpindah jendela, foto layar ini dan kirim file log " +
-          "(%LOCALAPPDATA%\\USB Exam\\log\\usb-exam.log).";
+          " kali. Semua tombol yang sampai: " + r.keysSeen + ". Jika Alt+Tab tetap berpindah " +
+          "jendela, foto layar ini dan kirim file log (%LOCALAPPDATA%\\USB Exam\\log\\usb-exam.log).";
       })
       .catch(function (e) { el.keytestStatus.textContent = errorText(e); })
       .finally(function () { clearInterval(keyTimer); el.keytest.disabled = false; });

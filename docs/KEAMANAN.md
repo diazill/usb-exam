@@ -31,7 +31,7 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 | Fitur | Cara | Catatan |
 |---|---|---|
 | Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk) | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Ctrl+Alt+Del dan Windows+L **tidak bisa** diblokir dengan hook (Tahap 3). |
-| Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*. Jika jendela lain sampai ke depan (mis. Alt+Tab lolos), fokus langsung diambil kembali; pemantau juga memeriksa setiap 2 detik | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
+| Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*. Jika jendela lain sampai ke depan (mis. Alt+Tab lolos), fokus langsung diambil kembali; pemantau juga memeriksa setiap 2 detik. Memakai `AttachThreadInput` + `SetForegroundWindow`, **bukan** `set_focus` Tauri: itu menekan Alt palsu sehingga klik tombol tidak bekerja (ditemukan saat uji) | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
 | Anti tangkap layar (FR-LCK-03) | `SetWindowDisplayAffinity` (lewat Tauri `set_content_protected`) | Screenshot/rekam layar/aplikasi meeting melihat jendela hitam. |
 | Aplikasi terlarang (FR-LCK-04, 11) | Daftar proses setiap 2 detik | Daftar = `prohibitedProcesses` di config **+ daftar bawaan** aplikasi remote (AnyDesk, RustDesk, UltraViewer, TeamViewer, Parsec, VNC, spacedesk, dll.). Ada tombol "Tutup aplikasi". |
 | Layar (FR-LCK-05) | `QueryDisplayConfig` (jalur tampilan aktif) | Mode Duplicate tetap terhitung 2 layar. Ada tombol "Pakai layar laptop saja" (= Windows+P → PC screen only). |
@@ -42,6 +42,11 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 Selama ada pelanggaran, halaman ujian **disembunyikan** dan layar kunci tampil. Ujian lanjut sendiri setelah masalahnya selesai.
 
 Mode `--windowed` (pengembangan) tidak memblokir tombol dan tidak memaksa jendela di atas.
+
+### Catatan uji laptop (Acer TravelMate, Windows 10)
+
+- Hook keyboard terpasang dan menahan sebagian Alt+Tab, tapi sebagian lolos. Tes keyboard kini juga menghitung semua tombol yang sampai ke hook, untuk melihat apakah hook melewatkan tombol.
+- Jalan keluar yang lebih kuat (seperti SEB "create new desktop"): menjalankan ujian di **desktop Windows terpisah**. Di sana tidak ada aplikasi lain, taskbar, atau menu Start, sehingga Alt+Tab tidak bisa pindah ke mana pun. Direncanakan di Tahap 3.
 
 ## 4. Sandi BAASI (layar yang tidak bisa diperiksa)
 

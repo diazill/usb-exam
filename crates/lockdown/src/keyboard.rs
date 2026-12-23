@@ -126,6 +126,9 @@ static BLOCKED: AtomicU32 = AtomicU32::new(0);
 /// Jumlah Alt+Tab yang sampai ke hook (diblokir atau tidak). Untuk diagnosis:
 /// jika Alt+Tab ditekan tapi angka ini 0, hook tidak menerima tombol sama sekali.
 static ALT_TAB_SEEN: AtomicU32 = AtomicU32::new(0);
+/// Jumlah semua tombol (ditekan) yang sampai ke hook selama memblokir.
+/// Jika jauh lebih kecil dari yang diketik, hook tidak menerima semua tombol.
+static KEYS_SEEN: AtomicU32 = AtomicU32::new(0);
 
 /// Memasang hook (sekali) dan mulai memblokir sesuai aturan.
 pub fn enable(rules: KeyRules) {
@@ -170,9 +173,15 @@ pub fn alt_tab_seen() -> u32 {
     ALT_TAB_SEEN.load(Ordering::SeqCst)
 }
 
+/// Jumlah semua tombol yang sampai ke hook sejak `reset_blocked_count`.
+pub fn keys_seen() -> u32 {
+    KEYS_SEEN.load(Ordering::SeqCst)
+}
+
 pub fn reset_blocked_count() {
     BLOCKED.store(0, Ordering::SeqCst);
     ALT_TAB_SEEN.store(0, Ordering::SeqCst);
+    KEYS_SEEN.store(0, Ordering::SeqCst);
 }
 
 /// Aturan ketat untuk tes keyboard di layar "Cek laptop".
@@ -199,14 +208,16 @@ mod sys {
 
 #[cfg(windows)]
 mod sys {
-    use super::{KeyRules, ALT_TAB_SEEN, BLOCKED, ENABLED, HOOKED, RULES, VK_TAB};
+    use super::{KeyRules, ALT_TAB_SEEN, BLOCKED, ENABLED, HOOKED, KEYS_SEEN, RULES, VK_TAB};
     use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::{
         GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
         TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN,
@@ -216,11 +227,17 @@ mod sys {
     unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 && ENABLED.load(Ordering::Relaxed) {
             let kb = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-            let alt = kb.flags.0 & LLKHF_ALTDOWN.0 != 0;
+            // Bendera Alt dari Windows, ditambah status tombol Alt saat ini
+            // sebagai cadangan.
+            let alt = kb.flags.0 & LLKHF_ALTDOWN.0 != 0
+                || unsafe { GetAsyncKeyState(i32::from(VK_MENU.0)) } < 0;
             let ctrl = unsafe { GetAsyncKeyState(i32::from(VK_CONTROL.0)) } < 0;
             let shift = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) } < 0;
-            if kb.vkCode == VK_TAB && alt && kb.flags.0 & LLKHF_UP.0 == 0 {
-                ALT_TAB_SEEN.fetch_add(1, Ordering::Relaxed);
+            if kb.flags.0 & LLKHF_UP.0 == 0 {
+                KEYS_SEEN.fetch_add(1, Ordering::Relaxed);
+                if kb.vkCode == VK_TAB && alt {
+                    ALT_TAB_SEEN.fetch_add(1, Ordering::Relaxed);
+                }
             }
             let rules = KeyRules::from_bits(RULES.load(Ordering::Relaxed));
             if rules.blocks(kb.vkCode, alt, ctrl, shift) {

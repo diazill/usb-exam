@@ -42,12 +42,15 @@ pub fn start_exam(
             let _ = w.set_always_on_top(false);
         }
         let msg = "Browser ujian gagal dibuka. Hubungi tim IT.".to_string();
-        let mut s = lock(state);
-        s.phase = Phase::Error;
-        s.message = Some(msg.clone());
-        s.block = None;
+        let ui = {
+            let mut s = lock(state);
+            s.phase = Phase::Error;
+            s.message = Some(msg.clone());
+            s.block = None;
+            s.ui_state()
+        };
         let _ = browser::layout(app, true);
-        push_state(app, &s);
+        let _ = app.emit_to(UI, "state", ui);
         return Err(msg);
     }
     Ok(())
@@ -274,9 +277,13 @@ fn recheck(app: &AppHandle, state: &AppState) -> UiState {
     if let Some(checker) = state.checker.get() {
         guard::check_now(app, checker);
     }
-    let s = lock(state);
-    let _ = browser::layout(app, s.needs_overlay());
-    s.ui_state()
+    // Kunci sesi dilepas sebelum webview diatur (lihat `guard::check_now`).
+    let (overlay, ui) = {
+        let s = lock(state);
+        (s.needs_overlay(), s.ui_state())
+    };
+    let _ = browser::layout(app, overlay);
+    ui
 }
 
 /// Sandi BAASI untuk layar yang tidak bisa diperiksa.
@@ -480,10 +487,13 @@ pub fn load_config(app: &AppHandle, state: &AppState, path: PathBuf) -> Result<U
     if let Some(active) = active {
         start_exam(app, state, active)?;
     }
-    let s = lock(state);
-    let _ = browser::layout(app, s.needs_overlay());
-    push_state(app, &s);
-    Ok(s.ui_state())
+    let (overlay, ui) = {
+        let s = lock(state);
+        (s.needs_overlay(), s.ui_state())
+    };
+    let _ = browser::layout(app, overlay);
+    let _ = app.emit_to(UI, "state", ui.clone());
+    Ok(ui)
 }
 
 /// Tombol "Pilih file ujian (.seb)".
@@ -578,12 +588,14 @@ pub async fn check_laptop(
 pub struct KeyTest {
     blocked: u32,
     alt_tab_seen: u32,
+    keys_seen: u32,
 }
 
 fn key_test_now() -> KeyTest {
     KeyTest {
         blocked: lockdown::keyboard::blocked_count(),
         alt_tab_seen: lockdown::keyboard::alt_tab_seen(),
+        keys_seen: lockdown::keyboard::keys_seen(),
     }
 }
 
@@ -619,6 +631,7 @@ pub async fn keyboard_test(
     tracing::info!(
         ditahan = result.blocked,
         alt_tab_terlihat = result.alt_tab_seen,
+        semua_tombol = result.keys_seen,
         hook = lockdown::keyboard::hooked(),
         "tes keyboard selesai"
     );

@@ -128,22 +128,29 @@ pub fn apply(s: &mut Session, outcome: Outcome) -> bool {
 }
 
 /// Memeriksa sekarang dan memperbarui tampilan bila perlu.
+///
+/// Kunci sesi dilepas sebelum webview diatur: mengatur webview dari thread ini
+/// menunggu thread utama, dan thread utama bisa sedang menunggu kunci sesi.
 pub fn check_now(app: &AppHandle, checker: &Checker) {
-    with_session(app, |s| {
+    let changed = with_session(app, |s| {
         if !matches!(s.phase, Phase::Exam | Phase::QuitPassword) {
-            return;
+            return None;
         }
         let outcome = checker.evaluate(s.guard.display_approved);
-        if apply(s, outcome) {
-            if s.block.is_some() && s.wifi_open {
-                // Layar kunci menggantikan panel Wi-Fi.
-                s.wifi_open = false;
-                let _ = browser::close_wifi_panel(app, true);
-            }
-            let _ = browser::layout(app, s.needs_overlay());
-            let _ = app.emit_to(UI, "state", s.ui_state());
+        if !apply(s, outcome) {
+            return None;
         }
+        // Layar kunci menggantikan panel Wi-Fi.
+        let close_wifi = s.block.is_some() && std::mem::take(&mut s.wifi_open);
+        Some((close_wifi, s.needs_overlay(), s.ui_state()))
     });
+    if let Some((close_wifi, overlay, ui)) = changed {
+        if close_wifi {
+            let _ = browser::close_wifi_panel(app, overlay);
+        }
+        let _ = browser::layout(app, overlay);
+        let _ = app.emit_to(UI, "state", ui);
+    }
 }
 
 /// Memasang pengunci dan menjalankan pemeriksaan pertama.

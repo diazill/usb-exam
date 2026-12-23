@@ -153,10 +153,18 @@ pub fn create_window(app: &AppHandle, opts: &LaunchOptions) -> tauri::Result<Win
     Ok(window)
 }
 
+/// Jendela ujian sedang dianggap lepas dari depan (untuk log, supaya tidak
+/// menulis baris yang sama setiap 2 detik).
+static FOCUS_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Mengambil kembali fokus jika jendela ujian tidak lagi di depan
 /// (mis. Alt+Tab lolos). Tidak melakukan apa-apa jika jendela masih di depan,
 /// supaya ketikan di halaman ujian tidak terganggu.
+///
+/// Jangan dipanggil saat kunci sesi sedang dipegang. Tidak memakai
+/// `Window::set_focus` (lihat `lockdown::focus`).
 pub fn refocus(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
     let Some(window) = app.get_window(WINDOW) else {
         return;
     };
@@ -164,28 +172,39 @@ pub fn refocus(app: &AppHandle) {
     let ours = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     #[cfg(not(windows))]
     let ours = 0isize;
-    if lockdown::focus::is_foreground(ours) {
+    if ours == 0 || lockdown::focus::is_foreground(ours) {
+        if FOCUS_LOST.swap(false, Ordering::SeqCst) {
+            tracing::info!("jendela ujian kembali di depan");
+        }
         return;
     }
-    tracing::info!("jendela ujian tidak di depan; fokus diambil kembali");
-    let _ = window.set_focus();
-    // Ketikan kembali ke webview yang sedang dipakai.
-    // Jangan dipanggil saat kunci sesi sedang dipegang.
+    if !FOCUS_LOST.swap(true, Ordering::SeqCst) {
+        tracing::info!("jendela ujian tidak di depan; fokus diambil kembali");
+    }
     let overlay = {
         let state = app.state::<crate::commands::AppState>();
         let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
         s.needs_overlay()
     };
-    let target = if overlay {
-        app.get_webview(UI)
-    } else if wifi_panel_open() {
-        app.get_webview(WIFI)
-    } else {
-        app.get_webview(CONTENT)
-    };
-    if let Some(w) = target {
-        let _ = w.set_focus();
-    }
+    let app2 = app.clone();
+    // Dijalankan di thread jendela (thread utama).
+    let _ = app.run_on_main_thread(move || {
+        if !lockdown::focus::bring_to_front(ours) {
+            tracing::debug!("Windows menolak membawa jendela ujian ke depan");
+            return;
+        }
+        // Ketikan kembali ke webview yang sedang dipakai.
+        let target = if overlay {
+            app2.get_webview(UI)
+        } else if wifi_panel_open() {
+            app2.get_webview(WIFI)
+        } else {
+            app2.get_webview(CONTENT)
+        };
+        if let Some(w) = target {
+            let _ = w.set_focus();
+        }
+    });
 }
 
 /// Menampilkan jendela setelah UI siap, dengan ukuran webview yang benar.

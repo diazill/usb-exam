@@ -180,29 +180,37 @@ fn main() {
             window.on_window_event(move |event| {
                 // FR-LCK-02: jika jendela ujian kehilangan fokus (mis. Alt+Tab lolos),
                 // fokus langsung diambil kembali, tidak menunggu pemantau 2 detik.
+                // Handler ini berjalan di thread utama: kunci sesi tidak diambil
+                // di sini (bisa macet jika thread lain memegangnya sambil
+                // menunggu thread utama). Pekerjaan dipindah ke thread lain.
                 if let WindowEvent::Focused(false) = event {
-                    let phase = {
-                        let state = resize_handle.state::<AppState>();
-                        let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
-                        s.phase
-                    };
-                    if !windowed && matches!(phase, Phase::Exam | Phase::QuitPassword) {
+                    if !windowed {
                         let app = resize_handle.clone();
                         std::thread::spawn(move || {
                             // Fokus bisa hanya berpindah ke webview di jendela ini;
                             // `refocus` memeriksa jendela mana yang benar-benar di depan.
                             std::thread::sleep(std::time::Duration::from_millis(150));
-                            browser::refocus(&app);
+                            let phase = {
+                                let state = app.state::<AppState>();
+                                let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
+                                s.phase
+                            };
+                            if matches!(phase, Phase::Exam | Phase::QuitPassword) {
+                                browser::refocus(&app);
+                            }
                         });
                     }
                 }
                 if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
-                    let overlay = {
-                        let state = resize_handle.state::<AppState>();
-                        let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
-                        s.needs_overlay()
-                    };
-                    let _ = browser::layout(&resize_handle, overlay);
+                    let app = resize_handle.clone();
+                    std::thread::spawn(move || {
+                        let overlay = {
+                            let state = app.state::<AppState>();
+                            let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
+                            s.needs_overlay()
+                        };
+                        let _ = browser::layout(&app, overlay);
+                    });
                 }
             });
             Ok(())
