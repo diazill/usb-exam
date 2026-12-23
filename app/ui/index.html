@@ -23,7 +23,7 @@
 
   <!-- Layar penuh: password masuk / keluar / pesan -->
   <main id="overlay" hidden>
-    <section class="card">
+    <section class="card" id="card">
       <h1 id="title">USB Exam</h1>
       <p id="subtitle"></p>
       <p id="clock-warning" class="warning" role="alert" hidden></p>
@@ -38,8 +38,33 @@
         </div>
       </form>
 
-      <div id="message-actions" class="row" hidden>
-        <button id="btn-close" type="button" class="secondary">Tutup</button>
+      <!-- Layar awal: pilih file ujian + cek laptop -->
+      <div id="start" hidden>
+        <div class="row start-actions">
+          <button id="btn-start-quit" type="button" class="secondary">Keluar</button>
+          <button id="btn-pick" type="button">Pilih file ujian (.seb)</button>
+        </div>
+
+        <h2>Cek laptop</h2>
+        <p id="check-summary" class="summary"></p>
+        <ul id="check-list"></ul>
+        <p id="keytest-status" role="status" aria-live="polite"></p>
+        <div class="row">
+          <button id="btn-keytest" type="button" class="secondary">Tes keyboard</button>
+          <button id="btn-recheck" type="button" class="secondary">Cek ulang</button>
+        </div>
+
+        <!-- Tersembunyi; muncul dengan Ctrl+Shift+B di layar awal. -->
+        <details id="staff" hidden>
+          <summary>Untuk petugas BAASI</summary>
+          <label class="check">
+            <input id="demo-baasi" type="checkbox">
+            Latihan layar BAASI (mode demo)
+          </label>
+          <p class="hint">Jika dicentang, setelah password masuk akan muncul layar
+            "Layar tidak dapat diperiksa (DEMO)" untuk mencoba sandi BAASI.
+            Tidak melonggarkan pengunci apa pun.</p>
+        </details>
       </div>
 
       <div id="notice-actions" class="row" hidden>

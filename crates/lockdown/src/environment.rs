@@ -58,8 +58,20 @@ pub fn detect_vm(
         .map(|(_, name)| *name)
 }
 
+/// RAM laptop dalam MB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Memory {
+    pub total_mb: u64,
+    pub free_mb: u64,
+}
+
 #[cfg(windows)]
-pub use sys::{remote_session, virtual_machine};
+pub use sys::{memory, remote_session, virtual_machine};
+
+#[cfg(not(windows))]
+pub fn memory() -> Option<Memory> {
+    None
+}
 
 #[cfg(not(windows))]
 pub fn virtual_machine() -> Option<&'static str> {
@@ -76,6 +88,7 @@ mod sys {
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetSystemMetrics, SM_REMOTESESSION, SYSTEM_METRICS_INDEX,
     };
@@ -138,6 +151,18 @@ mod sys {
             "data perangkat"
         );
         super::detect_vm(vendor.as_deref(), &manufacturer, &product)
+    }
+
+    pub fn memory() -> Option<super::Memory> {
+        let mut m = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        unsafe { GlobalMemoryStatusEx(&mut m) }.ok()?;
+        Some(super::Memory {
+            total_mb: m.ullTotalPhys / (1024 * 1024),
+            free_mb: m.ullAvailPhys / (1024 * 1024),
+        })
     }
 
     pub fn remote_session() -> bool {

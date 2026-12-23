@@ -119,11 +119,20 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static RULES: AtomicU32 = AtomicU32::new(0);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
+/// Hook benar-benar terpasang di Windows.
+static HOOKED: AtomicBool = AtomicBool::new(false);
+/// Jumlah tombol yang ditahan sejak hitungan terakhir direset (untuk cek laptop).
+static BLOCKED: AtomicU32 = AtomicU32::new(0);
 
 /// Memasang hook (sekali) dan mulai memblokir sesuai aturan.
 pub fn enable(rules: KeyRules) {
     RULES.store(rules.to_bits(), Ordering::SeqCst);
     ENABLED.store(true, Ordering::SeqCst);
+    install();
+}
+
+/// Memasang hook tanpa memblokir apa pun (untuk cek laptop).
+pub fn install() {
     if !INSTALLED.swap(true, Ordering::SeqCst) {
         sys::install();
     }
@@ -134,6 +143,36 @@ pub fn disable() {
     ENABLED.store(false, Ordering::SeqCst);
 }
 
+/// Hook sudah terpasang di Windows (untuk cek laptop).
+pub fn hooked() -> bool {
+    HOOKED.load(Ordering::SeqCst)
+}
+
+/// Jumlah tombol yang ditahan sejak `reset_blocked_count`.
+pub fn blocked_count() -> u32 {
+    BLOCKED.load(Ordering::SeqCst)
+}
+
+pub fn reset_blocked_count() {
+    BLOCKED.store(0, Ordering::SeqCst);
+}
+
+/// Aturan ketat untuk tes keyboard di layar "Cek laptop".
+pub fn test_rules() -> KeyRules {
+    KeyRules {
+        alt_tab: true,
+        alt_esc: true,
+        alt_f4: false,
+        ctrl_esc: true,
+        ctrl_shift_esc: true,
+        esc: false,
+        windows_key: true,
+        menu_key: true,
+        print_screen: true,
+        function_keys: 0,
+    }
+}
+
 #[cfg(not(windows))]
 mod sys {
     pub fn install() {}
@@ -141,14 +180,14 @@ mod sys {
 
 #[cfg(windows)]
 mod sys {
-    use super::{KeyRules, ENABLED, RULES};
+    use super::{KeyRules, BLOCKED, ENABLED, HOOKED, RULES};
     use std::sync::atomic::Ordering;
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage,
-        HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, MSG, WH_KEYBOARD_LL,
+        HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_UP, MSG, WH_KEYBOARD_LL,
     };
 
     unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -159,6 +198,10 @@ mod sys {
             let shift = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) } < 0;
             let rules = KeyRules::from_bits(RULES.load(Ordering::Relaxed));
             if rules.blocks(kb.vkCode, alt, ctrl, shift) {
+                // Hanya saat ditekan, supaya satu tekanan dihitung sekali.
+                if kb.flags.0 & LLKHF_UP.0 == 0 {
+                    BLOCKED.fetch_add(1, Ordering::Relaxed);
+                }
                 return LRESULT(1);
             }
         }
@@ -174,6 +217,7 @@ mod sys {
                     tracing::error!(error = %e, "hook keyboard gagal dipasang");
                     return;
                 }
+                HOOKED.store(true, Ordering::SeqCst);
                 tracing::info!("hook keyboard terpasang");
                 // Hook tingkat rendah butuh antrean pesan di thread yang memasangnya.
                 let mut msg = MSG::default();

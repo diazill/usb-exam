@@ -79,14 +79,28 @@ layar mahasiswa menampilkan kode laptop acak, BAASI membuat kode buka 6 angka ya
 
 Laptop dengan masalah layar jarang ditemui. Supaya alurnya bisa dicoba di laptop normal:
 
-1. Pasang USB Exam dengan installer.
-2. Seret file `.seb` ke `demo-baasi.bat`.
-3. Ketik password masuk. Layar "Layar tidak dapat diperiksa (DEMO)" muncul.
+1. Pasang USB Exam dengan installer, lalu buka USB Exam.
+2. Di layar awal, tekan **Ctrl+Shift+B**. Bagian **"Untuk petugas BAASI"** muncul (tersembunyi dari mahasiswa). Centang **"Latihan layar BAASI (mode demo)"**.
+3. Tekan **"Pilih file ujian (.seb)"**, pilih file, ketik password masuk. Layar "Layar tidak dapat diperiksa (DEMO)" muncul.
 4. Ketik sandi BAASI → ujian lanjut.
+
+(Untuk pengembang: argumen `--demo-baasi` sama dengan mencentang pilihan ini.)
 
 Mode demo hanya **menambah** kunci, tidak melonggarkan apa pun. Pemeriksaan lain (aplikasi terlarang, 2 layar, VM, remote) tetap berjalan.
 
-## 5. Daftar uji "coba bobol" Tahap 2
+## 5. Cek laptop (layar awal)
+
+Saat USB Exam dibuka tanpa file ujian (termasuk tepat setelah install), layar awal menampilkan:
+
+- Tombol **"Pilih file ujian (.seb)"**. Klik dua kali file `.seb` juga tetap bisa.
+- **Cek laptop** otomatis: WebView2, layar, kunci keyboard, anti tangkap layar, mesin virtual, Remote Desktop, aplikasi remote, RAM, Wi-Fi, jam laptop. Tanda: ✓ siap, ! perlu diperhatikan, ✗ akan dikunci saat ujian.
+- Tombol **"Tes keyboard"**: selama 15 detik Alt+Tab, tombol Windows, Ctrl+Esc, Ctrl+Shift+Esc, dan PrintScreen diblokir, dan jumlah tombol yang ditahan ditampilkan.
+
+Cek layar memakai aturan paling ketat (1 layar, harus layar laptop), supaya laptop yang nanti perlu ke BAASI sudah ketahuan sebelum hari ujian. Cek ini tidak mengunci apa pun.
+
+Pemeriksaan ini **tidak** dijalankan di dalam installer: installer hanya memasang file dan WebView2, lalu membuka USB Exam, dan cek berjalan di layar awal.
+
+## 6. Daftar uji "coba bobol" Tahap 2
 
 Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 
@@ -105,9 +119,14 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K11 | Buka di VirtualBox/VMware | Layar kunci "Mesin virtual terdeteksi" |
 | K12 | Buka lewat Remote Desktop | Layar kunci "Remote Desktop terdeteksi" |
 | K13 | Laptop Windows 11 dengan Memory integrity menyala | **Tidak** dianggap mesin virtual |
-| K14 | Laptop dengan driver grafis dasar (atau `demo-baasi.bat`) | Layar kunci "Bawa laptop ke BAASI" |
+| K14 | Laptop dengan driver grafis dasar (atau Ctrl+Shift+B → centang "Latihan layar BAASI") | Layar kunci "Bawa laptop ke BAASI" |
 | K15 | Sandi BAASI benar | Ujian lanjut |
 | K16 | Sandi salah 5 kali | Ditolak, tunggu 1 menit |
 | K17 | Keluar dengan password keluar | Semua tombol normal lagi |
 | K18 | Tombol Wi-Fi → pindah ke jaringan lain (termasuk yang butuh password) | Tersambung tanpa keluar dari USB Exam |
 | K19 | Panel Wi-Fi terbuka | Soal tidak terlihat; "Kembali ke ujian" menampilkannya lagi |
+| K20 | Buka USB Exam tanpa file | Layar awal: tombol pilih file + hasil cek laptop |
+| K21 | "Tes keyboard", lalu tekan tombol Windows/Alt+Tab | Tidak terjadi apa-apa; jumlah tombol ditahan bertambah; setelah 15 detik tombol normal lagi |
+| K22 | Pilih file `.seb` dari tombol | Layar password masuk; "Batal" kembali ke layar awal |
+| K23 | Klik dua kali file `.seb` lain saat ujian berjalan | Ditolak; ujian tetap berjalan |
+| K24 | Layar awal tanpa menekan apa pun | Pilihan "Untuk petugas BAASI" tidak terlihat; Ctrl+Shift+B memunculkannya |

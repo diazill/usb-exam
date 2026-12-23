@@ -124,3 +124,26 @@ input[type="password"]:focus { outline: 2px solid var(--primary); outline-offset
 #wifi-list button .meta { opacity: .8; font-weight: 400; white-space: nowrap; }
 #wifi-list button[aria-current="true"] { outline: 2px solid currentColor; }
 #wifi-status { min-height: 1.5em; font-size: 14px; }
+
+/* Layar awal: pilih file + cek laptop */
+#overlay { overflow-y: auto; }
+.card.wide { max-width: 600px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.card h2 { font-size: 17px; margin: 22px 0 6px; }
+.start-actions { margin: 4px 0 0; }
+.start-actions #btn-pick { font-weight: 600; }
+.summary { font-weight: 600; margin-bottom: 8px !important; }
+.summary.ok { color: #1d6b35 !important; }
+.summary.warn { color: #7a4b00 !important; }
+.summary.fail { color: var(--danger) !important; }
+#check-list { list-style: none; margin: 0; padding: 0; }
+#check-list li { display: grid; grid-template-columns: 22px 130px 1fr; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 14px; }
+#check-list .icon { font-weight: 700; text-align: center; }
+#check-list .ok .icon { color: #1d6b35; }
+#check-list .warn .icon { color: #a86400; }
+#check-list .fail .icon { color: var(--danger); }
+#check-list .name { font-weight: 600; }
+#check-list .detail { color: var(--muted); }
+#keytest-status { min-height: 1.4em; font-size: 14px; margin: 8px 0 0 !important; }
+#staff { margin-top: 18px; font-size: 14px; }
+#staff summary { cursor: pointer; color: var(--muted); }
+#staff .check { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-weight: 600; }

@@ -34,7 +34,7 @@ pub struct Checker {
     settings: SebConfig,
     /// Dicek sekali saja: perangkat tidak berubah selama ujian.
     vm: Option<&'static str>,
-    /// `--demo-baasi`: layar dianggap tidak pasti sampai BAASI memberi kode buka.
+    /// Latihan BAASI: layar dianggap tidak pasti sampai sandi BAASI diketik.
     demo_baasi: bool,
 }
 
@@ -143,7 +143,12 @@ pub fn check_now(app: &AppHandle, checker: &Checker) {
 
 /// Memasang pengunci dan menjalankan pemeriksaan pertama.
 /// Dipanggil sekali, tepat setelah config dibuka.
-pub fn engage(app: &AppHandle, active: &Arc<ActiveExam>, opts: &LaunchOptions) -> Arc<Checker> {
+pub fn engage(
+    app: &AppHandle,
+    active: &Arc<ActiveExam>,
+    opts: &LaunchOptions,
+    demo_baasi: bool,
+) -> Arc<Checker> {
     let settings = &active.exam.settings;
     if let Some(window) = app.get_window(WINDOW) {
         if let Err(e) = window.set_content_protected(!settings.allow_screen_capture) {
@@ -162,10 +167,10 @@ pub fn engage(app: &AppHandle, active: &Arc<ActiveExam>, opts: &LaunchOptions) -
         ));
     }
 
-    if opts.demo_baasi {
-        tracing::warn!("mode --demo-baasi: layar kunci BAASI dipaksa muncul");
+    if demo_baasi {
+        tracing::warn!("latihan BAASI: layar kunci BAASI dipaksa muncul");
     }
-    let checker = Arc::new(Checker::new(settings, opts.demo_baasi));
+    let checker = Arc::new(Checker::new(settings, demo_baasi));
     let outcome = checker.evaluate(false);
     with_session(app, |s| apply(s, outcome));
     if !MONITOR_STARTED.swap(true, Ordering::SeqCst) {

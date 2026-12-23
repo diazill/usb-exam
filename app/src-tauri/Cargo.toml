@@ -19,6 +19,7 @@ hex = "0.4.3"
 pbkdf2 = "0.12.2"
 sha2 = "0.10.9"
 lockdown = { workspace = true }
+tauri-plugin-dialog = "2.9.0"
 
 [build-dependencies]
 tauri-build = "2.6.3"

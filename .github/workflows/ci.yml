@@ -55,13 +55,11 @@ jobs:
       - name: Build
         working-directory: app/src-tauri
         run: cargo tauri build --bundles nsis
-      - name: Unggah hasil
+      # Hanya installer: usb-exam.exe tanpa installer tidak memasang WebView2.
+      - name: Unggah installer
         uses: actions/upload-artifact@v5
         with:
-          name: usb-exam-windows-x64-${{ github.sha }}
-          path: |
-            target/release/usb-exam.exe
-            target/release/bundle/nsis/*.exe
-            tools/demo-baasi.bat
+          name: usb-exam-setup-${{ github.sha }}
+          path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
           retention-days: 14

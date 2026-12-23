@@ -3,6 +3,7 @@
 
 mod baasi;
 mod browser;
+mod check;
 mod clock;
 mod commands;
 mod guard;
@@ -20,7 +21,8 @@ use session::{Phase, Session};
 /// Argumen baris perintah.
 /// - `<file.seb>`   : dikirim Windows saat file .seb diklik (asosiasi file)
 /// - `--windowed`   : jendela biasa, untuk pengembangan
-/// - `--demo-baasi` : layar "Bawa laptop ke BAASI" dipaksa muncul (latihan)
+/// - `--demo-baasi` : layar "Bawa laptop ke BAASI" dipaksa muncul (latihan;
+///   bisa juga dipilih di layar awal)
 struct Args {
     config: Option<PathBuf>,
     windowed: bool,
@@ -82,12 +84,27 @@ fn main() {
     let app = tauri::Builder::default()
         // FR-CFG-05: hanya satu USB Exam berjalan. Instance kedua cukup
         // memunculkan jendela yang sudah ada.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             tracing::info!("USB Exam sudah berjalan; instance kedua diabaikan");
             if let Some(w) = app.get_window(browser::WINDOW) {
                 let _ = w.set_focus();
             }
+            // File .seb diklik saat USB Exam terbuka di layar awal: buka file itu.
+            // Selama ujian berjalan, permintaan ini ditolak oleh `load_config`.
+            let path = argv
+                .iter()
+                .skip(1)
+                .find(|a| !a.starts_with("--"))
+                .map(PathBuf::from);
+            if let Some(path) = path {
+                let state = app.state::<AppState>();
+                if let Err(e) = commands::load_config(app, &state, path) {
+                    tracing::info!(alasan = %e, "file config dari instance kedua tidak dibuka");
+                }
+            }
         }))
+        // Dialog pilih file dipanggil dari Rust saja; webview tidak diberi izinnya.
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             session: Mutex::new(session),
             options: options.clone(),
@@ -108,6 +125,12 @@ fn main() {
             commands::wifi_panel,
             commands::wifi_list,
             commands::wifi_connect,
+            commands::pick_config,
+            commands::back_to_start,
+            commands::set_demo_baasi,
+            commands::check_laptop,
+            commands::keyboard_test,
+            commands::keyboard_blocked,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

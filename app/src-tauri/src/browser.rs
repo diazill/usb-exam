@@ -28,7 +28,8 @@ const TOOLBAR_HEIGHT: f64 = 44.0;
 pub struct LaunchOptions {
     /// `--windowed`: jendela biasa, untuk pengembangan.
     pub windowed: bool,
-    /// `--demo-baasi`: memaksa layar "Bawa laptop ke BAASI" untuk latihan.
+    /// `--demo-baasi`: memaksa layar "Bawa laptop ke BAASI" untuk latihan
+    /// (sama dengan pilihan "Latihan layar BAASI" di layar awal).
     pub demo_baasi: bool,
     /// `USB_EXAM_WEBVIEW_ARGS`: argumen tambahan WebView2 untuk eksperimen hemat RAM.
     pub extra_browser_args: Option<String>,

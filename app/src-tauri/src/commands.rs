@@ -4,12 +4,16 @@
 //! 1. Capability `ui-lokal` hanya diberikan ke webview `ui`.
 //! 2. Setiap perintah juga mengecek label webview pemanggil.
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State, Url, Webview};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::browser::{self, LaunchOptions, CONTENT, UI, WINDOW};
+use crate::check::CheckItem;
 use crate::guard::{self, Checker};
 use crate::session::{ActiveExam, Block, Phase, Session, UiState};
 
@@ -27,7 +31,8 @@ pub fn start_exam(
     state: &AppState,
     active: Arc<ActiveExam>,
 ) -> Result<(), String> {
-    let checker = guard::engage(app, &active, &state.options);
+    let demo = state.options.demo_baasi || lock(state).demo_baasi;
+    let checker = guard::engage(app, &active, &state.options, demo);
     let _ = state.checker.set(checker);
     let overlay = lock(state).needs_overlay();
     if let Err(e) = browser::create_content(app, active, &state.options, overlay) {
@@ -431,6 +436,156 @@ pub async fn wifi_connect(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn ensure_before_exam(state: &AppState) -> Result<(), String> {
+    if lock(state).before_exam() {
+        Ok(())
+    } else {
+        Err("Ujian sudah dimulai.".into())
+    }
+}
+
+/// Membuka file config (dari tombol "Pilih file ujian" atau file yang diklik
+/// saat USB Exam sudah terbuka). Hanya sebelum ujian dimulai.
+pub fn load_config(app: &AppHandle, state: &AppState, path: PathBuf) -> Result<UiState, String> {
+    let active = {
+        let mut s = lock(state);
+        if !s.before_exam() {
+            return Err("Ujian sudah dimulai.".into());
+        }
+        tracing::info!("file config dipilih");
+        s.replace_config(Some(path));
+        if s.phase == Phase::Exam {
+            s.active.clone()
+        } else {
+            None
+        }
+    };
+    if let Some(active) = active {
+        start_exam(app, state, active)?;
+    }
+    let s = lock(state);
+    let _ = browser::layout(app, s.needs_overlay());
+    push_state(app, &s);
+    Ok(s.ui_state())
+}
+
+/// Tombol "Pilih file ujian (.seb)".
+#[tauri::command]
+pub async fn pick_config(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    ensure_before_exam(&state)?;
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Pilih file ujian")
+        .add_filter("File ujian (.seb)", &["seb"]);
+    if let Some(window) = app.get_window(WINDOW) {
+        dialog = dialog.set_parent(&window);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(picked) = picked else {
+        return Ok(lock(&state).ui_state());
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    load_config(&app, &state, path)
+}
+
+/// Kembali ke layar awal (dari layar password masuk atau pesan error).
+#[tauri::command]
+pub fn back_to_start(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let mut s = lock(&state);
+    if matches!(s.phase, Phase::EntryPassword | Phase::Error) {
+        s.replace_config(None);
+        let _ = browser::layout(&app, s.needs_overlay());
+    }
+    Ok(s.ui_state())
+}
+
+/// Pilihan "Latihan layar BAASI" di layar awal.
+#[tauri::command]
+pub fn set_demo_baasi(
+    webview: Webview,
+    state: State<'_, AppState>,
+    on: bool,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let mut s = lock(&state);
+    if !s.before_exam() {
+        return Err("Ujian sudah dimulai.".into());
+    }
+    s.demo_baasi = on;
+    Ok(s.ui_state())
+}
+
+/// Layar "Cek laptop".
+#[tauri::command]
+pub async fn check_laptop(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<Vec<CheckItem>, String> {
+    only_ui(&webview)?;
+    ensure_before_exam(&state)?;
+    // Anti tangkap layar dicoba di jendela ini, lalu dilepas lagi.
+    let capture = match app.get_window(WINDOW) {
+        Some(w) => {
+            let r = w.set_content_protected(true).map_err(|e| e.to_string());
+            let _ = w.set_content_protected(false);
+            r
+        }
+        None => Err("jendela belum siap".into()),
+    };
+    let webview_version = tauri::webview_version().map_err(|e| e.to_string());
+    tauri::async_runtime::spawn_blocking(move || crate::check::run(capture, webview_version))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Lama tes keyboard di layar "Cek laptop".
+const KEY_TEST: Duration = Duration::from_secs(15);
+static KEY_TEST_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Tes keyboard: selama 15 detik Alt+Tab, tombol Windows, dsb. diblokir.
+/// Mengembalikan jumlah tombol yang berhasil ditahan.
+#[tauri::command]
+pub async fn keyboard_test(webview: Webview, state: State<'_, AppState>) -> Result<u32, String> {
+    only_ui(&webview)?;
+    ensure_before_exam(&state)?;
+    if KEY_TEST_RUNNING.swap(true, Ordering::SeqCst) {
+        return Err("Tes keyboard sedang berjalan.".into());
+    }
+    lockdown::keyboard::reset_blocked_count();
+    lockdown::keyboard::enable(lockdown::keyboard::test_rules());
+    tracing::info!("tes keyboard mulai");
+    tokio_sleep(KEY_TEST).await;
+    // Jika ujian sudah dimulai selama tes, pengunci ujian yang berlaku.
+    if lock(&state).before_exam() {
+        lockdown::keyboard::disable();
+    }
+    KEY_TEST_RUNNING.store(false, Ordering::SeqCst);
+    let blocked = lockdown::keyboard::blocked_count();
+    tracing::info!(ditahan = blocked, "tes keyboard selesai");
+    Ok(blocked)
+}
+
+/// Jumlah tombol yang ditahan selama tes keyboard (dibaca berkala oleh UI).
+#[tauri::command]
+pub fn keyboard_blocked(webview: Webview) -> Result<u32, String> {
+    only_ui(&webview)?;
+    Ok(lockdown::keyboard::blocked_count())
 }
 
 /// Tidur tanpa memblokir thread (perintah async Tauri berjalan di runtime tokio).

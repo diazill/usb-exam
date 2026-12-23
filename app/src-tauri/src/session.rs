@@ -49,6 +49,8 @@ pub struct UiState {
     pub show_wifi: bool,
     /// Panel Wi-Fi sedang terbuka.
     pub wifi_open: bool,
+    /// Latihan layar BAASI dinyalakan dari layar awal.
+    pub demo_baasi: bool,
 }
 
 /// Alasan halaman ujian dikunci.
@@ -70,7 +72,7 @@ pub enum Block {
     /// Laptop memakai monitor luar saja.
     ExternalDisplay,
     /// Layar tidak bisa diperiksa. Perlu sandi BAASI.
-    /// `demo`: dipaksa oleh `--demo-baasi`, laptopnya sebenarnya normal.
+    /// `demo`: latihan BAASI (pilihan di layar awal / `--demo-baasi`); laptopnya normal.
     DisplayUncertain { demo: bool },
 }
 
@@ -134,6 +136,8 @@ pub struct Session {
     pub block: Option<Block>,
     pub guard: GuardState,
     pub wifi_open: bool,
+    /// Latihan layar BAASI (dipilih petugas di layar awal).
+    pub demo_baasi: bool,
 }
 
 impl Session {
@@ -149,6 +153,7 @@ impl Session {
             block: None,
             guard: GuardState::default(),
             wifi_open: false,
+            demo_baasi: false,
         };
         let Some(path) = path else { return s };
 
@@ -174,6 +179,21 @@ impl Session {
             }
             Err(e) => s.fail(e.to_string()),
         }
+    }
+
+    /// Belum ada yang dikunci: file config boleh diganti, cek laptop boleh jalan.
+    pub fn before_exam(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::NoConfig | Phase::EntryPassword | Phase::Error
+        )
+    }
+
+    /// Mengganti file config (hanya sebelum ujian). Pilihan latihan BAASI tetap.
+    pub fn replace_config(&mut self, path: Option<PathBuf>) {
+        let demo = self.demo_baasi;
+        *self = Self::from_path(path);
+        self.demo_baasi = demo;
     }
 
     fn fail(mut self, message: String) -> Self {
@@ -250,6 +270,7 @@ impl Session {
             block: self.block.clone(),
             show_wifi: self.phase == Phase::Exam && settings.is_some_and(|s| s.allow_wlan),
             wifi_open: self.wifi_open,
+            demo_baasi: self.demo_baasi,
         }
     }
 

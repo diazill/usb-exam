@@ -11,7 +11,10 @@
     title: $("title"), subtitle: $("subtitle"),
     form: $("password-form"), label: $("password-label"), password: $("password"),
     error: $("error"), submit: $("btn-submit"), cancel: $("btn-cancel"),
-    messageActions: $("message-actions"), close: $("btn-close"),
+    card: $("card"), start: $("start"), pick: $("btn-pick"), startQuit: $("btn-start-quit"),
+    checkSummary: $("check-summary"), checkList: $("check-list"),
+    keytest: $("btn-keytest"), keytestStatus: $("keytest-status"), recheck: $("btn-recheck"),
+    demo: $("demo-baasi"), staff: $("staff"),
     noticeActions: $("notice-actions"), retry: $("btn-retry"), noticeQuit: $("btn-notice-quit"),
     clockWarning: $("clock-warning"),
     block: $("block"), blockList: $("block-list"), blockError: $("block-error"),
@@ -105,7 +108,8 @@
     el.error.textContent = "";
     el.password.value = "";
     show(el.form, false);
-    show(el.messageActions, false);
+    show(el.start, false);
+    el.card.classList.toggle("wide", state.phase === "no_config" || state.phase === "error");
     show(el.noticeActions, false);
     var sameBlock = block && previous && previous.block &&
       JSON.stringify(block) === JSON.stringify(previous.block);
@@ -160,13 +164,13 @@
         break;
       case "no_config":
         el.title.textContent = "USB Exam";
-        el.subtitle.textContent = "Buka file config ujian (.seb) yang dibagikan kampus untuk memulai.";
-        show(el.messageActions, true);
+        el.subtitle.textContent = "Pilih file ujian (.seb) yang dibagikan kampus untuk memulai.";
+        renderStart(state);
         break;
       case "error":
-        el.title.textContent = "Config tidak bisa dipakai";
-        el.subtitle.textContent = state.message || "Terjadi kesalahan.";
-        show(el.messageActions, true);
+        el.title.textContent = "File ujian tidak bisa dipakai";
+        el.subtitle.textContent = (state.message || "Terjadi kesalahan.") + " Pilih file lain.";
+        renderStart(state);
         break;
     }
   }
@@ -199,11 +203,107 @@
   });
 
   el.cancel.addEventListener("click", function () {
-    var cmd = current.phase === "quit_password" ? "cancel_quit" : "request_quit";
+    var cmd = current.phase === "quit_password" ? "cancel_quit" : "back_to_start";
     invoke(cmd).then(render).catch(function (e) { el.error.textContent = errorText(e); });
   });
 
-  el.close.addEventListener("click", function () { invoke("request_quit").catch(function () {}); });
+  // ---- Layar awal: pilih file + cek laptop ----
+  var checked = false;
+  var keyTimer = null;
+  var ICON = { ok: "✓", warn: "!", fail: "✗" };
+
+  function renderStart(state) {
+    show(el.start, true);
+    el.demo.checked = !!state.demoBaasi;
+    // Jika latihan sudah dinyalakan, pilihannya tetap terlihat supaya bisa dimatikan.
+    if (state.demoBaasi) { show(el.staff, true); }
+    if (!checked) { checked = true; runCheck(); }
+    el.pick.focus();
+  }
+
+  function renderCheck(items) {
+    el.checkList.textContent = "";
+    var worst = "ok";
+    items.forEach(function (it) {
+      if (it.status === "fail" || (it.status === "warn" && worst === "ok")) { worst = it.status; }
+      var li = document.createElement("li");
+      li.className = it.status;
+      [["icon", ICON[it.status] || "?"], ["name", it.name], ["detail", it.detail]].forEach(function (p) {
+        var span = document.createElement("span");
+        span.className = p[0];
+        span.textContent = p[1];
+        li.appendChild(span);
+      });
+      el.checkList.appendChild(li);
+    });
+    el.checkSummary.className = "summary " + worst;
+    el.checkSummary.textContent = {
+      ok: "Laptop siap dipakai ujian.",
+      warn: "Laptop bisa dipakai ujian, tapi perhatikan tanda !.",
+      fail: "Ada masalah (✗). Bereskan sebelum ujian, atau bawa laptop ke BAASI."
+    }[worst];
+  }
+
+  function runCheck() {
+    el.recheck.disabled = true;
+    el.checkSummary.className = "summary";
+    el.checkSummary.textContent = "Memeriksa laptop…";
+    invoke("check_laptop")
+      .then(renderCheck)
+      .catch(function (e) { el.checkSummary.textContent = errorText(e); })
+      .finally(function () { el.recheck.disabled = false; });
+  }
+
+  el.recheck.addEventListener("click", runCheck);
+
+  el.keytest.addEventListener("click", function () {
+    el.keytest.disabled = true;
+    var left = 15;
+    var update = function (count) {
+      el.keytestStatus.textContent = "Tekan Alt+Tab, tombol Windows, Ctrl+Esc, atau PrintScreen sekarang (" +
+        left + " detik). Ditahan: " + count + " kali.";
+    };
+    update(0);
+    keyTimer = setInterval(function () {
+      left = Math.max(0, left - 1);
+      invoke("keyboard_blocked").then(update).catch(function () {});
+    }, 1000);
+    invoke("keyboard_test")
+      .then(function (count) {
+        el.keytestStatus.textContent = count > 0
+          ? "✓ Kunci keyboard bekerja: " + count + " tekanan tombol ditahan."
+          : "Tidak ada tombol yang ditahan. Coba lagi dan tekan tombol Windows atau Alt+Tab selama tes.";
+      })
+      .catch(function (e) { el.keytestStatus.textContent = errorText(e); })
+      .finally(function () { clearInterval(keyTimer); el.keytest.disabled = false; });
+  });
+
+  el.pick.addEventListener("click", function () {
+    el.pick.disabled = true;
+    invoke("pick_config")
+      .then(render)
+      .catch(function (e) { el.subtitle.textContent = errorText(e); })
+      .finally(function () { el.pick.disabled = false; });
+  });
+
+  // Ctrl+Shift+B di layar awal: munculkan/sembunyikan pilihan petugas BAASI.
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey && e.shiftKey && (e.key === "B" || e.key === "b") && !el.start.hidden) {
+      e.preventDefault();
+      var open = el.staff.hidden;
+      show(el.staff, open);
+      el.staff.open = open;
+    }
+  });
+
+  el.startQuit.addEventListener("click", function () { invoke("request_quit").catch(function () {}); });
+
+  el.demo.addEventListener("change", function () {
+    invoke("set_demo_baasi", { on: el.demo.checked }).then(render).catch(function (e) {
+      el.demo.checked = !el.demo.checked;
+      el.subtitle.textContent = errorText(e);
+    });
+  });
 
   el.quit.addEventListener("click", function () {
     invoke("request_quit").then(render).catch(function (e) { toast(errorText(e)); });
