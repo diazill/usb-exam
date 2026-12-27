@@ -43,7 +43,7 @@ Kode ID seperti `FR-LCK-01` merujuk ke PRD.
 Prinsip utama:
 1. **Laptop tidak boleh tertinggal terkunci** (NFR-REL-01). Setiap perubahan pada Windows dicatat sebelum dilakukan dan selalu bisa dibalik.
 2. **Halaman web tidak dipercaya.** Siakad/spada tidak punya akses ke fungsi aplikasi. Hanya UI lokal yang boleh memanggil Rust.
-3. **Gagal sebelum ujian = tidak mengunci apa pun.** Penguncian baru dipasang setelah config valid dan semua cek awal lulus.
+3. **Sebelum ujian, laptop selalu bisa dilepas.** Tombol dan fokus dikunci sejak layar awal, tapi "Keluar" bisa dipakai tanpa password. Tidak ada pengaturan Windows yang diubah sebelum config valid.
 4. **Ringan secara default.** Tidak ada pekerjaan latar belakang kecuali pemantauan setiap beberapa detik.
 
 ---

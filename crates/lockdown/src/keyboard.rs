@@ -4,7 +4,8 @@
 //! Fungsi hook harus selesai sangat cepat (Windows mencabut hook yang lambat),
 //! jadi semua aturan disimpan di variabel atom dan tidak ada yang ditunggu.
 //!
-//! Ctrl+Alt+Del dan Windows+L **tidak bisa** diblokir dengan hook; itu
+//! Windows+L ikut tertahan selama tombol Windows ditahan (`windows_key`).
+//! Ctrl+Alt+Del **tidak bisa** diblokir dengan hook; itu
 //! ditangani lewat kebijakan Windows di Tahap 3.
 
 use seb_config::{KeyPolicy, SecureAttentionPolicy};
@@ -184,12 +185,14 @@ pub fn reset_blocked_count() {
     KEYS_SEEN.store(0, Ordering::SeqCst);
 }
 
-/// Aturan ketat untuk tes keyboard di layar "Cek laptop".
-pub fn test_rules() -> KeyRules {
+/// Aturan sebelum ujian (layar awal, password masuk) dan untuk tes keyboard.
+/// Config belum terbuka, jadi semua tombol untuk keluar dari jendela diblokir.
+/// Esc tetap boleh, supaya dialog "Pilih file ujian" bisa dibatalkan.
+pub fn start_rules() -> KeyRules {
     KeyRules {
         alt_tab: true,
         alt_esc: true,
-        alt_f4: false,
+        alt_f4: true,
         ctrl_esc: true,
         ctrl_shift_esc: true,
         esc: false,
@@ -350,6 +353,19 @@ mod tests {
         assert!(r.blocks(VK_F4, true, false, false), "Alt+F4");
         assert!(r.blocks(VK_SNAPSHOT, false, false, false));
         assert!(!r.blocks(0x41, true, true, false), "huruf biasa");
+    }
+
+    #[test]
+    fn start_rules_block_leaving_but_not_typing() {
+        let r = start_rules();
+        assert!(r.blocks(VK_TAB, true, false, false), "Alt+Tab");
+        assert!(r.blocks(VK_F4, true, false, false), "Alt+F4");
+        assert!(r.blocks(VK_LWIN, false, false, false));
+        assert!(r.blocks(VK_ESCAPE, false, true, false), "Ctrl+Esc");
+        assert!(r.blocks(VK_ESCAPE, false, true, true), "Task Manager");
+        assert!(!r.blocks(VK_ESCAPE, false, false, false), "Esc di dialog");
+        assert!(!r.blocks(VK_TAB, false, false, false), "Tab biasa");
+        assert!(!r.blocks(0x42, false, true, true), "Ctrl+Shift+B (BAASI)");
     }
 
     #[test]

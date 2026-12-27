@@ -103,7 +103,7 @@ pub fn memory_item(m: Option<Memory>) -> CheckItem {
 
 fn remote_apps_item() -> CheckItem {
     const NAME: &str = "Aplikasi remote";
-    let found = Rules::new(std::iter::empty()).find(&processes::running());
+    let found = Rules::new(&[]).find(&processes::running());
     if found.is_empty() {
         item(NAME, Status::Ok, "Tidak ada AnyDesk, TeamViewer, dsb.")
     } else {

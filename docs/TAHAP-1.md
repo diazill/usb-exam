@@ -26,7 +26,7 @@ Kebutuhan PRD yang dicakup: FR-CFG-01..05, FR-BRW-01..07, FR-EXT-01.
 ## Cara menjalankan untuk tes
 
 ```bat
-:: Mode jendela biasa (lebih mudah saat tes)
+:: Mode jendela biasa (lebih mudah saat tes, hanya build debug)
 usb-exam.exe "C:\path\ujian.seb" --windowed
 
 :: Mode ujian (layar penuh)
@@ -41,7 +41,7 @@ Variabel lingkungan untuk eksperimen (set di `cmd` sebelum menjalankan):
 |---|---|
 | `USB_EXAM_LOG=debug` | Log lebih rinci di konsol (build debug) |
 | `USB_EXAM_USER_AGENT=...` | Ganti user agent (untuk T1 jika Google menolak) |
-| `USB_EXAM_WEBVIEW_ARGS=...` | Argumen WebView2 tambahan (untuk eksperimen hemat RAM), mis. `--renderer-process-limit=1` |
+| `USB_EXAM_WEBVIEW_ARGS=...` | Argumen WebView2 tambahan (untuk eksperimen hemat RAM), mis. `--renderer-process-limit=1`. Hanya build debug. |
 
 ## Checklist uji
 
@@ -90,7 +90,8 @@ powershell -ExecutionPolicy Bypass -File ukur-ram.ps1
 Skrip mencatat RAM tiap 5 detik ke file CSV di Desktop (SEB + semua proses CEF-nya, USB Exam + semua proses WebView2-nya).
 Selesai ujian coba, kembali ke jendela PowerShell dan tekan Ctrl+C, lalu buka CSV-nya di Excel.
 
-Ulangi pengukuran RAM USB Exam dengan `USB_EXAM_WEBVIEW_ARGS=--renderer-process-limit=1` untuk melihat pengaruhnya.
+Ulangi pengukuran RAM USB Exam dengan `USB_EXAM_WEBVIEW_ARGS=--renderer-process-limit=1` untuk melihat pengaruhnya
+(hanya build debug: `cargo build -p usb-exam`; bandingkan dengan build debug tanpa variabel ini).
 
 ### D. Hasil per laptop
 

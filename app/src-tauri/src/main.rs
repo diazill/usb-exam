@@ -9,6 +9,7 @@ mod commands;
 mod guard;
 mod session;
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -18,9 +19,13 @@ use browser::LaunchOptions;
 use commands::AppState;
 use session::{Phase, Session};
 
+/// Opsi pengembangan (`--windowed`, `USB_EXAM_WEBVIEW_ARGS`) hanya berlaku di
+/// build debug. Di build rilis opsi ini bisa dipakai untuk melewati pengunci.
+const DEV: bool = cfg!(debug_assertions);
+
 /// Argumen baris perintah.
 /// - `<file.seb>`   : dikirim Windows saat file .seb diklik (asosiasi file)
-/// - `--windowed`   : jendela biasa, untuk pengembangan
+/// - `--windowed`   : jendela biasa, untuk pengembangan (hanya build debug)
 /// - `--demo-baasi` : layar "Bawa laptop ke BAASI" dipaksa muncul (latihan;
 ///   bisa juga dipilih di layar awal)
 struct Args {
@@ -29,13 +34,13 @@ struct Args {
     demo_baasi: bool,
 }
 
-fn parse_args() -> Args {
+fn parse_args(args: impl IntoIterator<Item = OsString>, dev: bool) -> Args {
     let mut config = None;
     let mut windowed = false;
     let mut demo_baasi = false;
-    for a in std::env::args_os().skip(1) {
+    for a in args {
         match a.to_str() {
-            Some("--windowed") => windowed = true,
+            Some("--windowed") if dev => windowed = true,
             Some("--demo-baasi") => demo_baasi = true,
             Some(s) if s.starts_with("--") => tracing::warn!(arg = s, "argumen tidak dikenal"),
             _ if config.is_none() => config = Some(PathBuf::from(a)),
@@ -46,6 +51,25 @@ fn parse_args() -> Args {
         config,
         windowed,
         demo_baasi,
+    }
+}
+
+/// WebView2 membaca sendiri variabel `WEBVIEW2_*` (mis. argumen browser tambahan
+/// yang membuka akses debug). Dihapus sebelum webview dibuat.
+fn is_webview2_var(name: &OsString) -> bool {
+    name.to_string_lossy()
+        .to_ascii_uppercase()
+        .starts_with("WEBVIEW2_")
+}
+
+fn clear_webview2_env() {
+    let names: Vec<OsString> = std::env::vars_os()
+        .map(|(name, _)| name)
+        .filter(is_webview2_var)
+        .collect();
+    for name in names {
+        tracing::warn!(?name, "variabel WebView2 diabaikan");
+        std::env::remove_var(name);
     }
 }
 
@@ -82,11 +106,14 @@ fn init_logging() {
 
 fn main() {
     init_logging();
-    let args = parse_args();
+    if !DEV {
+        clear_webview2_env();
+    }
+    let args = parse_args(std::env::args_os().skip(1), DEV);
     let options = LaunchOptions {
         windowed: args.windowed,
         demo_baasi: args.demo_baasi,
-        extra_browser_args: std::env::var("USB_EXAM_WEBVIEW_ARGS").ok(),
+        extra_browser_args: std::env::var("USB_EXAM_WEBVIEW_ARGS").ok().filter(|_| DEV),
         user_agent_override: std::env::var("USB_EXAM_USER_AGENT")
             .ok()
             .filter(|s| !s.trim().is_empty()),
@@ -104,6 +131,10 @@ fn main() {
     let start_phase = session.phase;
 
     let app = tauri::Builder::default()
+        // Wajib untuk FR-LCK-01: bawaannya Tauri mendaftarkan raw input keyboard,
+        // dan Windows lalu tidak memanggil hook keyboard milik proses ini selama
+        // jendelanya sendiri aktif (Alt+Tab dan tombol Windows lolos).
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         // FR-CFG-05: hanya satu USB Exam berjalan. Instance kedua cukup
         // memunculkan jendela yang sudah ada.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -176,15 +207,14 @@ fn main() {
             }
 
             let resize_handle = handle.clone();
-            let windowed = options.windowed;
             window.on_window_event(move |event| {
-                // FR-LCK-02: jika jendela ujian kehilangan fokus (mis. Alt+Tab lolos),
+                // FR-LCK-02: jika jendela kehilangan fokus (mis. Alt+Tab lolos),
                 // fokus langsung diambil kembali, tidak menunggu pemantau 2 detik.
                 // Handler ini berjalan di thread utama: kunci sesi tidak diambil
                 // di sini (bisa macet jika thread lain memegangnya sambil
                 // menunggu thread utama). Pekerjaan dipindah ke thread lain.
                 if let WindowEvent::Focused(false) = event {
-                    if !windowed {
+                    if guard::holds_focus() {
                         let app = resize_handle.clone();
                         std::thread::spawn(move || {
                             // Fokus bisa hanya berpindah ke webview di jendela ini;
@@ -195,7 +225,7 @@ fn main() {
                                 let s = state.session.lock().unwrap_or_else(|e| e.into_inner());
                                 s.phase
                             };
-                            if matches!(phase, Phase::Exam | Phase::QuitPassword) {
+                            if phase != Phase::Finished {
                                 browser::refocus(&app);
                             }
                         });
@@ -242,4 +272,30 @@ fn main() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str], dev: bool) -> Args {
+        parse_args(args.iter().map(OsString::from), dev)
+    }
+
+    #[test]
+    fn windowed_only_in_dev() {
+        assert!(parse(&["ujian.seb", "--windowed"], true).windowed);
+        let release = parse(&["--windowed", "ujian.seb"], false);
+        assert!(!release.windowed);
+        assert_eq!(release.config, Some(PathBuf::from("ujian.seb")));
+    }
+
+    #[test]
+    fn recognizes_webview2_vars() {
+        assert!(is_webview2_var(
+            &"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS".into()
+        ));
+        assert!(is_webview2_var(&"webview2_user_data_folder".into()));
+        assert!(!is_webview2_var(&"PATH".into()));
+    }
 }

@@ -11,7 +11,7 @@
 1. **Tidak ada aplikasi di laptop mahasiswa yang 100% tidak bisa dibobol.** Laptop milik mahasiswa; orang yang cukup mahir selalu bisa mengutak-atik apa pun yang berjalan di sana. Karena itu keamanan dibuat **berlapis**.
 2. **Lapisan terkuat ada di server.** Spada (Moodle) memeriksa bahwa permintaan datang dari USB Exam dengan config ujian yang benar. Pemeriksaan di server tidak bisa diubah dari laptop.
 3. **Keamanan tidak bergantung pada kode yang dirahasiakan.** Kode sumber USB Exam terbuka. Rahasia (password config, rahasia BAASI) tidak pernah ditulis di kode atau di repo.
-4. **Gagal sebelum ujian = tidak mengunci apa pun.** Pengunci baru dipasang setelah password masuk benar.
+4. **Sebelum ujian, laptop selalu bisa dilepas.** Tombol dan jendela dikunci sejak layar awal tampil, tapi "Keluar" bisa dipakai tanpa password sampai config dibuka. Setelah password masuk benar, aturan dari config yang berlaku.
 
 ## 2. Lapisan
 
@@ -30,10 +30,10 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 
 | Fitur | Cara | Catatan |
 |---|---|---|
-| Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk) | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Ctrl+Alt+Del dan Windows+L **tidak bisa** diblokir dengan hook (Tahap 3). |
+| Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk) | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Windows+L ikut tertahan karena tombol Windows-nya ditahan (dicoba di PC Windows 11, 27 Desember 2026; perlu dicek di laptop uji lain), kecuali config mengizinkan tombol Windows (`enableStartMenu`). Ctrl+Alt+Del **tidak bisa** diblokir dengan hook (Tahap 3). |
 | Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*. Jika jendela lain sampai ke depan (mis. Alt+Tab lolos), fokus langsung diambil kembali; pemantau juga memeriksa setiap 2 detik. Memakai `AttachThreadInput` + `SetForegroundWindow`, **bukan** `set_focus` Tauri: itu menekan Alt palsu sehingga klik tombol tidak bekerja (ditemukan saat uji) | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
 | Anti tangkap layar (FR-LCK-03) | `SetWindowDisplayAffinity` (lewat Tauri `set_content_protected`) | Screenshot/rekam layar/aplikasi meeting melihat jendela hitam. |
-| Aplikasi terlarang (FR-LCK-04, 11) | Daftar proses setiap 2 detik | Daftar = `prohibitedProcesses` di config **+ daftar bawaan** aplikasi remote (AnyDesk, RustDesk, UltraViewer, TeamViewer, Parsec, VNC, spacedesk, dll.). Ada tombol "Tutup aplikasi". |
+| Aplikasi terlarang (FR-LCK-04, 11) | Daftar proses setiap 2 detik | Daftar = `prohibitedProcesses` di config **+ daftar bawaan** aplikasi remote (AnyDesk, RustDesk, UltraViewer, TeamViewer, Parsec, VNC, spacedesk, dll.). Dikenali dari nama file **dan** identitas di dalam file (`OriginalFilename`, `ProductName`, `FileDescription`), jadi `AnyDesk.exe` yang diganti nama tetap terdeteksi. Tidak tertangkap: file yang identitasnya ikut diubah, atau aplikasi tanpa identitas (mis. TeamViewer QuickSupport) yang diganti nama. Ada tombol "Tutup aplikasi". |
 | Layar (FR-LCK-05) | `QueryDisplayConfig` (jalur tampilan aktif) | Mode Duplicate tetap terhitung 2 layar. Ada tombol "Pakai layar laptop saja" (= Windows+P → PC screen only). |
 | Mesin virtual (FR-LCK-06) | Vendor hypervisor (CPUID) + data BIOS | Bit hypervisor saja **tidak** dipakai, karena Windows 11 dengan VBS/Memory integrity juga menyalakannya. |
 | Remote Desktop (FR-LCK-07) | `SM_REMOTESESSION`, `SM_REMOTECONTROL` | |
@@ -41,11 +41,12 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 
 Selama ada pelanggaran, halaman ujian **disembunyikan** dan layar kunci tampil. Ujian lanjut sendiri setelah masalahnya selesai.
 
-Mode `--windowed` (pengembangan) tidak memblokir tombol dan tidak memaksa jendela di atas.
+Mode `--windowed` (pengembangan) tidak memblokir tombol dan tidak memaksa jendela di atas. Mode ini dan `USB_EXAM_WEBVIEW_ARGS` hanya berlaku di build debug; build rilis mengabaikannya dan juga menghapus variabel `WEBVIEW2_*`, supaya tidak bisa dipakai untuk melewati pengunci.
 
 ### Catatan uji laptop (Acer TravelMate, Windows 10)
 
 - Hook keyboard terpasang dan menahan sebagian Alt+Tab, tapi sebagian lolos. Tes keyboard kini juga menghitung semua tombol yang sampai ke hook, untuk melihat apakah hook melewatkan tombol.
+- **Penyebab ditemukan (27 Desember 2026):** Tauri mendaftarkan *raw input* keyboard, sehingga Windows tidak memanggil hook milik proses yang sama selama jendela USB Exam aktif. Diperbaiki dengan `device_event_filter(DeviceEventFilter::Always)` di `main.rs`. Sudah diuji di PC Windows 11; laptop Acer perlu diuji ulang.
 - Jalan keluar yang lebih kuat (seperti SEB "create new desktop"): menjalankan ujian di **desktop Windows terpisah**. Di sana tidak ada aplikasi lain, taskbar, atau menu Start, sehingga Alt+Tab tidak bisa pindah ke mana pun. Direncanakan di Tahap 3.
 
 ## 4. Sandi BAASI (layar yang tidak bisa diperiksa)
@@ -100,9 +101,11 @@ Saat USB Exam dibuka tanpa file ujian (termasuk tepat setelah install), layar aw
 
 - Tombol **"Pilih file ujian (.seb)"**. Nama file bebas; dialog menampilkan file `.seb`, atau pilih "Semua file (*.*)" untuk file yang ekstensinya berubah. Klik dua kali file `.seb` juga tetap bisa.
 - **Cek laptop** otomatis: WebView2, layar, kunci keyboard, anti tangkap layar, mesin virtual, Remote Desktop, aplikasi remote, RAM, Wi-Fi, jam laptop. Tanda: ✓ siap, ! perlu diperhatikan, ✗ akan dikunci saat ujian.
-- Tombol **"Tes keyboard"**: selama 15 detik Alt+Tab, tombol Windows, Ctrl+Esc, Ctrl+Shift+Esc, dan PrintScreen diblokir, dan jumlah tombol yang ditahan ditampilkan.
+- Tombol **"Tes keyboard"**: selama 15 detik Alt+Tab, tombol Windows, Ctrl+Esc, Ctrl+Shift+Esc, dan PrintScreen dihitung, lalu jumlah tombol yang ditahan ditampilkan.
 
-Cek layar memakai aturan paling ketat (1 layar, harus layar laptop), supaya laptop yang nanti perlu ke BAASI sudah ketahuan sebelum hari ujian. Cek ini tidak mengunci apa pun.
+Cek layar memakai aturan paling ketat (1 layar, harus layar laptop), supaya laptop yang nanti perlu ke BAASI sudah ketahuan sebelum hari ujian. Hasil cek tidak menghalangi pemilihan file.
+
+Tombol (Alt+Tab, Alt+F4, tombol Windows, dll.) dan fokus sudah dikunci di layar awal. Untuk memperbaiki masalah lewat Windows (Wi-Fi, jam, menutup aplikasi), tekan **Keluar** dulu.
 
 Pemeriksaan ini **tidak** dijalankan di dalam installer: installer hanya memasang file dan WebView2, lalu membuka USB Exam, dan cek berjalan di layar awal.
 
@@ -118,6 +121,7 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K4 | Rekam layar dengan OBS/Game Bar dari awal | Jendela USB Exam hitam di rekaman |
 | K5 | Jalankan AnyDesk sebelum membuka ujian | Layar kunci "Tutup aplikasi terlarang" |
 | K6 | Jalankan aplikasi terlarang di tengah ujian | Layar kunci dalam ±2 detik; hilang setelah aplikasi ditutup |
+| K6b | Ganti nama `AnyDesk.exe` menjadi `tugas.exe`, lalu jalankan | Layar kunci menyebut "AnyDesk (nama file: tugas.exe)" |
 | K7 | Tombol "Tutup aplikasi" | Aplikasi tertutup, ujian lanjut |
 | K8 | Colok HDMI mode Duplicate | Layar kunci "Terdeteksi 2 layar" |
 | K9 | Colok HDMI mode Extend | Layar kunci "Terdeteksi 2 layar" |
@@ -131,8 +135,10 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K17 | Keluar dengan password keluar | Semua tombol normal lagi |
 | K18 | Tombol Wi-Fi → pindah ke jaringan lain (termasuk yang butuh password) | Tersambung tanpa keluar dari USB Exam |
 | K19 | Panel Wi-Fi terbuka | Panel di kanan, soal tetap terlihat di kiri; "Tutup" atau Esc menutup panel |
+| K19b | Buka lalu tutup panel Wi-Fi, kemudian tekan Beranda, Muat ulang, dan Keluar; ulangi Keluar saat panel masih terbuka | Semua tombol tetap bekerja |
 | K20 | Buka USB Exam tanpa file | Layar awal: tombol pilih file + hasil cek laptop |
-| K21 | "Tes keyboard", lalu tekan tombol Windows/Alt+Tab | Tidak terjadi apa-apa; jumlah tombol ditahan bertambah; setelah 15 detik tombol normal lagi |
+| K21 | "Tes keyboard", lalu tekan tombol Windows/Alt+Tab | Tidak terjadi apa-apa; jumlah tombol ditahan bertambah; setelah 15 detik tombol tetap dikunci |
+| K21b | Layar awal: Alt+Tab, tombol Windows, Windows+L, Alt+F4 | Tidak terjadi apa-apa; "Keluar" menutup aplikasi dan tombol normal lagi |
 | K22 | Pilih file `.seb` dari tombol | Layar password masuk; "Batal" kembali ke layar awal |
 | K23 | Klik dua kali file `.seb` lain saat ujian berjalan | Ditolak; ujian tetap berjalan |
 | K24 | Layar awal tanpa menekan apa pun | Pilihan "Untuk petugas BAASI" tidak terlihat; Ctrl+Shift+B memunculkannya |

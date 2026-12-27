@@ -1,7 +1,8 @@
 //! Pengunci dan pemantau selama ujian (Tahap 2: FR-LCK-01..07, 11).
 //!
-//! - Dipasang **setelah** password masuk benar (prinsip: gagal sebelum ujian
-//!   tidak mengunci apa pun).
+//! - Tombol dan fokus dikunci sejak layar awal tampil (`engage_start`). Sebelum
+//!   ujian, tombol "Keluar" selalu bisa dipakai tanpa password.
+//! - Setelah password masuk benar, aturan dari config yang berlaku (`engage`).
 //! - Hanya memakai pengunci yang otomatis hilang saat proses berhenti:
 //!   hook keyboard, jendela selalu di atas, larangan tangkap layar.
 //! - Pemantau memeriksa ulang setiap 2 detik. Jika ada pelanggaran, halaman
@@ -27,6 +28,8 @@ const INTERVAL: Duration = Duration::from_secs(2);
 const MAX_WRONG_CODES: u32 = 5;
 
 static MONITOR_STARTED: AtomicBool = AtomicBool::new(false);
+/// Jendela harus tetap di depan (tidak pernah menyala di mode `--windowed`).
+static HOLD_FOCUS: AtomicBool = AtomicBool::new(false);
 
 /// Aturan pemeriksaan untuk satu ujian.
 pub struct Checker {
@@ -46,12 +49,7 @@ pub struct Outcome {
 
 impl Checker {
     pub fn new(settings: &SebConfig, demo_baasi: bool) -> Self {
-        let rules = Rules::new(
-            settings
-                .prohibited_processes
-                .iter()
-                .map(|p| p.executable.as_str()),
-        );
+        let rules = Rules::new(&settings.prohibited_processes);
         tracing::info!(aplikasi_terlarang = rules.len(), "aturan pemeriksaan");
         Self {
             rules,
@@ -129,14 +127,23 @@ pub fn apply(s: &mut Session, outcome: Outcome) -> bool {
 
 /// Memeriksa sekarang dan memperbarui tampilan bila perlu.
 ///
-/// Kunci sesi dilepas sebelum webview diatur: mengatur webview dari thread ini
+/// Pemeriksaan berjalan tanpa memegang kunci sesi: membaca identitas aplikasi
+/// yang baru dibuka bisa lambat di HDD, dan thread utama memakai kunci itu.
+/// Kunci sesi juga dilepas sebelum webview diatur: mengatur webview dari thread ini
 /// menunggu thread utama, dan thread utama bisa sedang menunggu kunci sesi.
 pub fn check_now(app: &AppHandle, checker: &Checker) {
+    let in_exam = |s: &Session| matches!(s.phase, Phase::Exam | Phase::QuitPassword);
+    let Some(approved) = with_session(app, |s| in_exam(s).then_some(s.guard.display_approved))
+    else {
+        return;
+    };
+    let outcome = checker.evaluate(approved);
     let changed = with_session(app, |s| {
-        if !matches!(s.phase, Phase::Exam | Phase::QuitPassword) {
+        // Keadaan berubah selama pemeriksaan (ujian selesai, atau BAASI baru saja
+        // menyetujui layar): hasilnya sudah basi, tunggu pemeriksaan berikutnya.
+        if !in_exam(s) || s.guard.display_approved != approved {
             return None;
         }
-        let outcome = checker.evaluate(s.guard.display_approved);
         if !apply(s, outcome) {
             return None;
         }
@@ -153,7 +160,33 @@ pub fn check_now(app: &AppHandle, checker: &Checker) {
     }
 }
 
-/// Memasang pengunci dan menjalankan pemeriksaan pertama.
+/// Tombol dan jendela dikunci sebelum ujian (layar awal, password masuk, error).
+///
+/// Dipanggil setelah UI lokal terbukti tampil, supaya laptop tidak terkunci
+/// di jendela kosong tanpa tombol "Keluar".
+pub fn engage_start(app: &AppHandle, opts: &LaunchOptions) {
+    if opts.windowed {
+        return;
+    }
+    keyboard::enable(keyboard::start_rules());
+    hold_window(app);
+    start_monitor(app);
+    tracing::info!("tombol dan jendela dikunci (sebelum ujian)");
+}
+
+fn hold_window(app: &AppHandle) {
+    if let Some(window) = app.get_window(WINDOW) {
+        let _ = window.set_always_on_top(true);
+    }
+    HOLD_FOCUS.store(true, Ordering::SeqCst);
+}
+
+/// Fokus harus diambil kembali jika jendela lepas dari depan.
+pub fn holds_focus() -> bool {
+    HOLD_FOCUS.load(Ordering::SeqCst)
+}
+
+/// Memasang pengunci ujian dan menjalankan pemeriksaan pertama.
 /// Dipanggil sekali, tepat setelah config dibuka.
 pub fn engage(
     app: &AppHandle,
@@ -166,9 +199,6 @@ pub fn engage(
         if let Err(e) = window.set_content_protected(!settings.allow_screen_capture) {
             tracing::error!(error = %e, "larangan tangkap layar gagal dipasang");
         }
-        if !opts.windowed {
-            let _ = window.set_always_on_top(true);
-        }
     }
     if opts.windowed {
         tracing::warn!("mode --windowed: tombol tidak diblokir");
@@ -177,6 +207,7 @@ pub fn engage(
             &settings.keys,
             &settings.secure_attention,
         ));
+        hold_window(app);
     }
 
     if demo_baasi {
@@ -185,26 +216,29 @@ pub fn engage(
     let checker = Arc::new(Checker::new(settings, demo_baasi));
     let outcome = checker.evaluate(false);
     with_session(app, |s| apply(s, outcome));
-    if !MONITOR_STARTED.swap(true, Ordering::SeqCst) {
-        spawn_monitor(app.clone(), Arc::clone(&checker), opts.windowed);
-    }
+    start_monitor(app);
     checker
 }
 
-fn spawn_monitor(app: AppHandle, checker: Arc<Checker>, windowed: bool) {
+fn start_monitor(app: &AppHandle) {
+    if MONITOR_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
     std::thread::Builder::new()
         .name("pemantau-ujian".into())
         .spawn(move || loop {
             std::thread::sleep(INTERVAL);
-            let phase = with_session(&app, |s| s.phase);
-            match phase {
-                Phase::Finished => break,
-                Phase::Exam | Phase::QuitPassword => {}
-                _ => continue,
+            if with_session(&app, |s| s.phase) == Phase::Finished {
+                break;
             }
-            check_now(&app, &checker);
+            // Pemeriksaan ujian baru ada setelah config dibuka.
+            let checker = app.state::<AppState>().checker.get().cloned();
+            if let Some(checker) = checker {
+                check_now(&app, &checker);
+            }
             // Jendela ujian harus tetap di depan (FR-LCK-02).
-            if !windowed {
+            if holds_focus() {
                 // Hook keyboard bisa dicabut Windows diam-diam; pasang ulang.
                 keyboard::refresh();
                 browser::refocus(&app);
@@ -215,6 +249,7 @@ fn spawn_monitor(app: AppHandle, checker: Arc<Checker>, windowed: bool) {
 
 /// Melepas pengunci saat keluar.
 pub fn release() {
+    HOLD_FOCUS.store(false, Ordering::SeqCst);
     keyboard::disable();
 }
 

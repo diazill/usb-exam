@@ -151,7 +151,7 @@
         break;
       case "no_config":
         el.title.textContent = "USB Exam";
-        el.subtitle.textContent = "Pilih file ujian (.seb) yang dibagikan kampus untuk memulai.";
+        el.subtitle.textContent = "Pilih file ujian (.seb) yang dibagikan kampus untuk memulai. Tekan Keluar untuk memakai aplikasi lain.";
         renderStart(state);
         break;
       case "error":

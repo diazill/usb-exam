@@ -25,7 +25,8 @@ pub struct AppState {
 }
 
 /// Memasang pengunci lalu membuka halaman ujian.
-/// Jika browser gagal dibuka, pengunci dilepas lagi dan fase menjadi Error.
+/// Jika browser gagal dibuka, fase menjadi Error dan pengunci kembali seperti di
+/// layar awal ("Keluar" bisa dipakai tanpa password).
 pub fn start_exam(
     app: &AppHandle,
     state: &AppState,
@@ -37,10 +38,7 @@ pub fn start_exam(
     let overlay = lock(state).needs_overlay();
     if let Err(e) = browser::create_content(app, active, &state.options, overlay) {
         tracing::error!(error = %e, "gagal membuat webview konten");
-        guard::release();
-        if let Some(w) = app.get_window(WINDOW) {
-            let _ = w.set_always_on_top(false);
-        }
+        guard::engage_start(app, &state.options);
         let msg = "Browser ujian gagal dibuka. Hubungi tim IT.".to_string();
         let ui = {
             let mut s = lock(state);
@@ -100,8 +98,16 @@ pub fn ui_ready(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     only_ui(&webview)?;
-    let overlay = lock(&state).needs_overlay();
-    browser::show_window(&app, overlay).map_err(|e| e.to_string())
+    let (overlay, before_exam) = {
+        let s = lock(&state);
+        (s.needs_overlay(), s.before_exam())
+    };
+    browser::show_window(&app, overlay).map_err(|e| e.to_string())?;
+    // Config tanpa password: pengunci ujian sudah terpasang, jangan ditimpa.
+    if before_exam {
+        guard::engage_start(&app, &state.options);
+    }
+    Ok(())
 }
 
 /// Menutup pemberitahuan (mis. sertifikat tidak valid) dan memuat ulang halaman.
@@ -391,8 +397,11 @@ fn wifi_allowed(state: &AppState) -> Result<(), String> {
 }
 
 /// Membuka/menutup panel Wi-Fi di sisi kanan (halaman ujian tetap terlihat).
+///
+/// Harus `async`: perintah biasa berjalan di thread utama, dan membuat webview
+/// dari sana membuat seluruh aplikasi macet di Windows (tombol Keluar ikut mati).
 #[tauri::command]
-pub fn wifi_panel(
+pub async fn wifi_panel(
     app: AppHandle,
     webview: Webview,
     state: State<'_, AppState>,
@@ -603,7 +612,7 @@ fn key_test_now() -> KeyTest {
 const KEY_TEST: Duration = Duration::from_secs(15);
 static KEY_TEST_RUNNING: AtomicBool = AtomicBool::new(false);
 
-/// Tes keyboard: selama 15 detik Alt+Tab, tombol Windows, dsb. diblokir.
+/// Tes keyboard: menghitung tombol yang ditahan selama 15 detik.
 /// Mengembalikan jumlah tombol yang berhasil ditahan.
 #[tauri::command]
 pub async fn keyboard_test(
@@ -616,14 +625,14 @@ pub async fn keyboard_test(
         return Err("Tes keyboard sedang berjalan.".into());
     }
     lockdown::keyboard::reset_blocked_count();
-    lockdown::keyboard::enable(lockdown::keyboard::test_rules());
+    lockdown::keyboard::enable(lockdown::keyboard::start_rules());
     tracing::info!("tes keyboard mulai");
     for _ in 0..KEY_TEST.as_secs() {
         tokio_sleep(Duration::from_secs(1)).await;
         lockdown::keyboard::refresh();
     }
-    // Jika ujian sudah dimulai selama tes, pengunci ujian yang berlaku.
-    if lock(&state).before_exam() {
+    // Di luar mode `--windowed` tombol tetap dikunci setelah tes.
+    if !guard::holds_focus() && lock(&state).before_exam() {
         lockdown::keyboard::disable();
     }
     KEY_TEST_RUNNING.store(false, Ordering::SeqCst);
