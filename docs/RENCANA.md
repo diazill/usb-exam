@@ -1,6 +1,6 @@
 # Rencana USB Exam
 
-Terakhir diperbarui: 22 Desember 2026
+Terakhir diperbarui: 27 Desember 2026
 
 ## 1. Latar belakang
 
@@ -117,8 +117,19 @@ usb-exam/
 | 2. Pengunci dasar | tombol, anti screenshot, aplikasi terlarang, monitor, VM, remote | Tim IT mencoba "curang" dan gagal | 2–3 minggu |
 | 3. Pengunci lanjutan | Ctrl+Alt+Del + pemulihan, clipboard, desktop terpisah | Tes crash: pengaturan Windows pulih | 2 minggu |
 | 4. Integrasi spada | Browser Exam Key, Quit link | Kuis menolak Chrome, menerima USB Exam & SEB Mac | 1–2 minggu |
-| 5. Distribusi | installer per pengguna, update otomatis, SignPath, panduan bergambar | Mahasiswa bisa pasang sendiri | 2–3 minggu |
+| 5. Distribusi | installer per pengguna, update otomatis, panduan bergambar | Mahasiswa bisa pasang sendiri | 2–3 minggu |
 | 6. Uji coba ujian | satu kelas | Tidak ada laptop bermasalah | 1 minggu |
+| 7. Tanda tangan & rilis resmi | lisensi open source, code signing, rilis resmi | Installer dan `.exe` bertanda tangan sah; cek "Kunci keyboard" lolos di laptop uji dengan antivirus umum | Tergantung penerbit sertifikat |
+
+### Langkah terakhir sebelum rilis resmi (Tahap 7)
+
+1. Tetapkan pemilik hak cipta (pribadi atau kampus), lalu tambahkan file `LICENSE`. Usulan: MIT.
+2. Daftar **SignPath Foundation** (gratis, ditinjau manual, bisa ditolak). Syaratnya antara lain lisensi open source, repo publik, dan MFA untuk semua anggota tim.
+3. Cadangan jika ditolak atau lama: **Certum Open Source Code Signing** (berbayar, atas nama pribadi). Tanyakan dulu apakah dokumen Indonesia diterima dan apakah bisa dipakai dari GitHub Actions. Pilihan lain: sertifikat OV atas nama kampus.
+4. Tambahkan tanda tangan ke `release.yml`. Urutannya: tanda tangan Windows dulu, baru tanda tangan update, karena tanda tangan Windows mengubah isi file.
+5. Uji installer bertanda tangan di laptop uji, lalu rilis resmi.
+
+Penandatanganan dilakukan terakhir, tetapi **pendaftarannya sebaiknya lebih awal** karena waktu tunggunya tidak pasti. Tanda tangan mengurangi peringatan SmartScreen dan kecurigaan antivirus, tetapi tidak menjamin hilang.
 
 **Setelah Tahap 1: keputusan lanjut/berhenti.** Kalau Google menolak login atau penghematan kecil, berhenti dan evaluasi.
 

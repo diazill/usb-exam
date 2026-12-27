@@ -590,10 +590,10 @@ pub async fn check_laptop(
     only_ui(&webview)?;
     ensure_before_exam(&state)?;
     // Anti tangkap layar dicoba di jendela ini, lalu dilepas lagi.
-    let capture = match app.get_window(WINDOW) {
-        Some(w) => {
-            let r = w.set_content_protected(true).map_err(|e| e.to_string());
-            let _ = w.set_content_protected(false);
+    let capture = match guard::window_handle(&app) {
+        Some(hwnd) => {
+            let r = lockdown::capture::protect(hwnd);
+            lockdown::capture::release(hwnd);
             r
         }
         None => Err("jendela belum siap".into()),

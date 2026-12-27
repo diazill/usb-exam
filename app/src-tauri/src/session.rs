@@ -67,6 +67,10 @@ pub enum Block {
     RemoteSession,
     /// Berjalan di mesin virtual.
     VirtualMachine { name: String },
+    /// Tombol tidak bisa dikunci (hook ditolak Windows/antivirus).
+    KeyboardUnlocked,
+    /// Anti tangkap layar ditolak Windows.
+    CaptureUnprotected,
     /// Aplikasi terlarang berjalan.
     Processes { names: Vec<String> },
     /// Layar lebih dari batas (termasuk mode Duplicate).
@@ -220,6 +224,18 @@ impl Session {
             .sealed
             .as_ref()
             .ok_or("Tidak ada config yang dibuka.")?;
+        // Jam mundur membuat semua halaman https ditolak, jadi ujian pasti gagal.
+        // Ditahan di sini, sebelum ada yang butuh password keluar. Tidak bisa dilewati.
+        if let Some(clock) = crate::clock::warning() {
+            tracing::warn!("ujian tidak dibuka: jam laptop salah");
+            if self.phase == Phase::EntryPassword {
+                // Cara memperbaikinya sudah tampil di atas kolom password.
+                return Err("Ujian belum bisa dibuka: perbaiki tanggal laptop dulu.".into());
+            }
+            self.phase = Phase::Error;
+            self.message = Some(clock.clone());
+            return Err(clock);
+        }
         let exam = match ExamConfig::open(sealed, password) {
             Ok(e) => e,
             Err(SebError::WrongPassword) => {

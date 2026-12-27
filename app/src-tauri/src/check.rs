@@ -26,6 +26,8 @@ pub enum Status {
 #[serde(rename_all = "snake_case")]
 pub enum Rule {
     Display,
+    Keyboard,
+    Capture,
     VirtualMachine,
     RemoteSession,
     Apps,
@@ -45,7 +47,8 @@ pub struct CheckItem {
     pub name: &'static str,
     pub status: Status,
     pub detail: String,
-    /// `None`: hanya peringatan, tidak mengunci ujian.
+    /// `None`: tidak bisa dilewati admin. Hanya peringatan jika `Warn`,
+    /// harus dibereskan jika `Fail` (mis. jam laptop, lihat `Session::unlock`).
     pub rule: Option<Rule>,
     /// Dilewati atas izin admin.
     pub bypassed: bool,
@@ -180,15 +183,7 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Repo
 
     // Hook dipasang tanpa memblokir apa pun; Windows butuh sesaat.
     lockdown::keyboard::install();
-    let mut hooked = false;
-    for _ in 0..10 {
-        if lockdown::keyboard::hooked() {
-            hooked = true;
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    items.push(if hooked {
+    let keyboard = if lockdown::keyboard::wait_hooked() {
         item(
             "Kunci keyboard",
             Status::Ok,
@@ -200,9 +195,10 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Repo
             Status::Fail,
             "Tidak bisa dipasang. Antivirus mungkin memblokir USB Exam.",
         )
-    });
+    };
+    items.push(keyboard.rule(Rule::Keyboard));
 
-    items.push(match capture {
+    let capture = match capture {
         Ok(()) => item(
             "Anti tangkap layar",
             Status::Ok,
@@ -213,7 +209,8 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Repo
             Status::Fail,
             format!("Tidak bisa dipasang ({e})."),
         ),
-    });
+    };
+    items.push(capture.rule(Rule::Capture));
 
     let vm = match environment::virtual_machine() {
         Some(name) => item(

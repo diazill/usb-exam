@@ -1,6 +1,16 @@
 # Tahap 1 — Pondasi + uji coba
 
-Status: **kode selesai, belum dites di Windows.**
+Status (27 Desember 2026): **kode selesai, pengujian belum lengkap.** Login Google (T1) lolos sampai kolom password.
+
+Belum selesai:
+
+| Yang kurang | Menunggu |
+|---|---|
+| CBT → spada → kuis sampai selesai (**paling penting**) | Kuis percobaan dan sertifikat HTTPS spada |
+| Login Google sampai masuk dengan akun kampus | Akun Google kampus |
+| Uji di Windows 11, RAM 4 GB, HDD | Laptop spek rendah (belum ada) |
+| Perbandingan RAM dan waktu buka dengan SEB (T3) | SEB dan USB Exam di laptop yang sama |
+| Filter alamat di config kampus masih mati | Keputusan tim IT |
 
 ## Yang sudah dibuat
 
@@ -9,17 +19,17 @@ Status: **kode selesai, belum dites di Windows.**
 | `crates/seb-config` | Membuka `.seb` (plnd/pswd/pwcc), membaca pengaturan PRD Lampiran A, cek password keluar, alat `seb-inspect` | ✅ 14 tes lulus; config ujian asli berhasil dibuka |
 | `crates/url-policy` | Filter alamat (wildcard & regex SEB, blokir menang, hanya https) | ✅ 7 tes lulus |
 | `crates/exam-key` | Browser Exam Key + header untuk Moodle (dipakai Tahap 4) | ✅ 5 tes lulus |
-| `app/` | Aplikasi Tauri: password masuk → siakad layar penuh → bilah alat → password keluar | ✅ lolos cek kompilasi & clippy untuk Windows, **belum dijalankan** |
-| `.github/workflows/ci.yml` | Tes di Linux + Windows, build `.exe` + installer NSIS | Belum dijalankan (repo belum di GitHub) |
+| `app/` | Aplikasi Tauri: password masuk → siakad layar penuh → bilah alat → password keluar | ✅ sudah dijalankan di Windows 10 dan 11 (lihat hasil uji) |
+| `.github/workflows/ci.yml` | Tes di Linux + Windows, build `.exe` + installer NSIS | ✅ berjalan di GitHub; installer dihasilkan |
 
 Kebutuhan PRD yang dicakup: FR-CFG-01..05, FR-BRW-01..07, FR-EXT-01.
-**Belum ada pengunci Windows** (tombol, screenshot, aplikasi terlarang, dll.) — itu Tahap 2–3.
+Pengunci Windows (tombol, screenshot, aplikasi terlarang, dll.) ada di Tahap 2, lihat [KEAMANAN.md](KEAMANAN.md).
 
 ## Cara mendapatkan file `.exe`
 
 1. Buat repo di GitHub dan push branch ini.
 2. Buka tab **Actions** → workflow **CI** → unduh artefak `usb-exam-windows-x64-...`.
-3. Isinya: `usb-exam.exe` (langsung jalan) dan installer `USB Exam_0.1.0_x64-setup.exe`.
+3. Isinya: `usb-exam.exe` (langsung jalan) dan installer `USB Exam_<versi>_x64-setup.exe`.
 
 > Installer belum ditandatangani. Windows akan menampilkan SmartScreen: klik **More info → Run anyway**.
 
@@ -77,7 +87,7 @@ Ukur **SEB asli** dan **USB Exam** dengan config & alur yang sama, laptop baru d
 |---|---|---|---|
 | Waktu dari klik config sampai siakad tampil | stopwatch | | |
 | RAM saat halaman kuis spada terbuka | Task Manager → Details: jumlahkan `usb-exam.exe` + semua `msedgewebview2.exe` (atau SEB + proses CEF-nya) | | |
-| CPU saat diam 1 menit di halaman kuis | Task Manager | | |
+| CPU saat diam 1 menit di halaman kuis | `ukur-ram.ps1`, kolom `cpu_persen` | | |
 | Kelancaran pindah soal | subjektif (lancar / agak lambat / macet) | | |
 
 SEB mematikan Task Manager dan menutupi layar, jadi RAM-nya dicatat dengan skrip
@@ -87,7 +97,7 @@ SEB mematikan Task Manager dan menutupi layar, jadi RAM-nya dicatat dengan skrip
 powershell -ExecutionPolicy Bypass -File ukur-ram.ps1
 ```
 
-Skrip mencatat RAM tiap 5 detik ke file CSV di Desktop (SEB + semua proses CEF-nya, USB Exam + semua proses WebView2-nya).
+Skrip mencatat RAM dan CPU tiap 5 detik ke file CSV di Desktop (SEB + semua proses CEF-nya, USB Exam + semua proses WebView2-nya).
 Selesai ujian coba, kembali ke jendela PowerShell dan tekan Ctrl+C, lalu buka CSV-nya di Excel.
 
 Ulangi pengukuran RAM USB Exam dengan `USB_EXAM_WEBVIEW_ARGS=--renderer-process-limit=1` untuk melihat pengaruhnya
@@ -163,3 +173,17 @@ Laptop yang sama (Win 10, RAM 2 GB, HDD), build dengan perbaikan uji 1.
 **Gerbang keputusan Tahap 1:** T1 ✅. T3 (RAM) menjanjikan; perbandingan dengan SEB di laptop yang sama masih ditunda.
 
 Belum diuji: CBT → spada (menunggu ujian aktif & sertifikat spada), laptop RAM 4 GB, perbandingan RAM dengan SEB.
+
+## Hasil uji 3 — 27 Desember 2026
+
+PC pengembang (Windows 11 Pro, Ryzen 5 5500, RAM 16 GB, SSD). Speknya jauh di atas target, jadi hasil ini **hanya membuktikan fungsi**,
+bukan kecepatan atau RAM di laptop mahasiswa. Sebagian besar memakai build debug dan config contoh.
+
+| Poin | Hasil |
+|---|---|
+| Pilih file `.seb` → password masuk → halaman ujian tampil | ✅ |
+| Beranda, Muat ulang, Keluar, panel Wi-Fi (buka/tutup) | ✅ |
+| Alt+Tab, tombol Windows, Alt+F4 ditahan sejak layar awal | ✅ |
+| CBT → spada | ⏳ belum bisa |
+| Menyambung ke Wi-Fi | ⏳ PC ini tidak punya Wi-Fi aktif |
+| RAM dan waktu buka | Tidak dicatat: tidak mewakili laptop target |

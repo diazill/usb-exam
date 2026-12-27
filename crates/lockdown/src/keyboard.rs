@@ -159,9 +159,20 @@ pub fn disable() {
     ENABLED.store(false, Ordering::SeqCst);
 }
 
-/// Hook sudah terpasang di Windows (untuk cek laptop).
+/// Hook terpasang di Windows pada percobaan terakhir (`install`/`refresh`).
 pub fn hooked() -> bool {
     HOOKED.load(Ordering::SeqCst)
+}
+
+/// Menunggu hook terpasang, paling lama 1 detik: `install` bekerja di thread lain.
+pub fn wait_hooked() -> bool {
+    for _ in 0..20 {
+        if hooked() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    hooked()
 }
 
 /// Jumlah tombol yang ditahan sejak `reset_blocked_count`.
@@ -212,7 +223,7 @@ mod sys {
 #[cfg(windows)]
 mod sys {
     use super::{KeyRules, ALT_TAB_SEEN, BLOCKED, ENABLED, HOOKED, KEYS_SEEN, RULES, VK_TAB};
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::{
@@ -256,6 +267,8 @@ mod sys {
 
     /// Thread hook (untuk mengirim pesan "pasang ulang").
     static THREAD_ID: AtomicU32 = AtomicU32::new(0);
+    /// Kegagalan memasang hook sudah dicatat di log.
+    static FAILED: AtomicBool = AtomicBool::new(false);
     const WM_REHOOK: u32 = WM_APP + 1;
 
     unsafe fn set_hook() -> Option<HHOOK> {
@@ -266,7 +279,10 @@ mod sys {
                 Some(h)
             }
             Err(e) => {
-                tracing::error!(error = %e, "hook keyboard gagal dipasang");
+                // Dicoba lagi setiap 2 detik; cukup dicatat sekali per kegagalan.
+                if HOOKED.swap(false, Ordering::SeqCst) || !FAILED.swap(true, Ordering::SeqCst) {
+                    tracing::error!(error = %e, "hook keyboard gagal dipasang");
+                }
                 None
             }
         }

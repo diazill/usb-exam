@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use lockdown::capture;
 use lockdown::display::{self, DisplayVerdict};
 use lockdown::keyboard::{self, KeyRules};
 use lockdown::processes::{self, Rules};
@@ -38,6 +39,10 @@ pub struct Checker {
     settings: SebConfig,
     /// Dicek sekali saja: perangkat tidak berubah selama ujian.
     vm: Option<&'static str>,
+    /// Tombol harus terkunci (tidak di mode `--windowed`).
+    lock_keys: bool,
+    /// Jendela yang tidak boleh ditangkap layar. `None`: config mengizinkan.
+    protect: Option<isize>,
     /// Latihan BAASI: layar dianggap tidak pasti sampai sandi BAASI diketik.
     demo_baasi: bool,
     /// Pemeriksaan yang dilewati atas izin admin.
@@ -51,13 +56,21 @@ pub struct Outcome {
 }
 
 impl Checker {
-    pub fn new(settings: &SebConfig, demo_baasi: bool, bypass: Bypass) -> Self {
+    pub fn new(
+        settings: &SebConfig,
+        lock_keys: bool,
+        protect: Option<isize>,
+        demo_baasi: bool,
+        bypass: Bypass,
+    ) -> Self {
         let rules = Rules::new(&settings.prohibited_processes);
         tracing::info!(aplikasi_terlarang = rules.len(), "aturan pemeriksaan");
         Self {
             rules,
             settings: settings.clone(),
             vm: environment::virtual_machine(),
+            lock_keys,
+            protect,
             demo_baasi,
             bypass,
         }
@@ -74,6 +87,19 @@ impl Checker {
         let vm_allowed = self.settings.allow_virtual_machine || self.bypass.virtual_machine;
         if let Some(name) = self.vm.filter(|_| !vm_allowed) {
             return none(Block::VirtualMachine { name: name.into() });
+        }
+        // Pemantau memasang ulang hook setiap 2 detik, jadi kunci ini bisa lepas sendiri.
+        if self.lock_keys && !self.bypass.keyboard && !keyboard::hooked() {
+            return none(Block::KeyboardUnlocked);
+        }
+        if let Some(hwnd) = self.protect {
+            // Dipasang lagi jika lepas. Tetap dicoba walau kegagalannya diizinkan admin.
+            if let Err(error) = capture::protect(hwnd) {
+                if !self.bypass.capture {
+                    tracing::debug!(error, "anti tangkap layar gagal");
+                    return none(Block::CaptureUnprotected);
+                }
+            }
         }
         let mut running = processes::running();
         running.retain(|p| !self.bypass.allows_app(&p.name));
@@ -182,6 +208,12 @@ pub fn engage_start(app: &AppHandle, opts: &LaunchOptions) {
     tracing::info!("tombol dan jendela dikunci (sebelum ujian)");
 }
 
+/// Nomor jendela utama (HWND) untuk dipanggil langsung ke Windows.
+pub fn window_handle(app: &AppHandle) -> Option<isize> {
+    let window = app.get_window(WINDOW)?;
+    window.hwnd().ok().map(|h| h.0 as isize)
+}
+
 fn hold_window(app: &AppHandle) {
     if let Some(window) = app.get_window(WINDOW) {
         let _ = window.set_always_on_top(true);
@@ -204,11 +236,8 @@ pub fn engage(
     bypass: Bypass,
 ) -> Arc<Checker> {
     let settings = &active.exam.settings;
-    if let Some(window) = app.get_window(WINDOW) {
-        if let Err(e) = window.set_content_protected(!settings.allow_screen_capture) {
-            tracing::error!(error = %e, "larangan tangkap layar gagal dipasang");
-        }
-    }
+    // Jendela yang tidak ditemukan (0) dianggap gagal dilindungi, bukan dilewati.
+    let protect = (!settings.allow_screen_capture).then(|| window_handle(app).unwrap_or(0));
     if opts.windowed {
         tracing::warn!("mode --windowed: tombol tidak diblokir");
     } else {
@@ -216,6 +245,7 @@ pub fn engage(
             &settings.keys,
             &settings.secure_attention,
         ));
+        keyboard::wait_hooked();
         hold_window(app);
     }
 
@@ -225,7 +255,13 @@ pub fn engage(
     if bypass != Bypass::default() {
         tracing::warn!(?bypass, "ujian dimulai dengan izin admin");
     }
-    let checker = Arc::new(Checker::new(settings, demo_baasi, bypass));
+    let checker = Arc::new(Checker::new(
+        settings,
+        !opts.windowed,
+        protect,
+        demo_baasi,
+        bypass,
+    ));
     let outcome = checker.evaluate(false);
     with_session(app, |s| apply(s, outcome));
     start_monitor(app);

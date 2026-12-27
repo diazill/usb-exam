@@ -9,6 +9,7 @@
 //! bertahan setelah proses mati (registry, taskbar) menunggu jurnal pemulihan
 //! di Tahap 3.
 
+pub mod capture;
 pub mod display;
 pub mod environment;
 pub mod focus;

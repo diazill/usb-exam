@@ -28,6 +28,8 @@ pub fn verify(password: &str) -> bool {
 /// Pemeriksaan yang dilewati atas izin admin.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bypass {
+    pub keyboard: bool,
+    pub capture: bool,
     pub virtual_machine: bool,
     pub remote_session: bool,
     display: Option<DisplayVerdict>,
@@ -46,6 +48,8 @@ impl Bypass {
                     .any(|i| i.rule == Some(rule) && i.status != Status::Ok)
         };
         Self {
+            keyboard: failing(Rule::Keyboard),
+            capture: failing(Rule::Capture),
             virtual_machine: failing(Rule::VirtualMachine),
             remote_session: failing(Rule::RemoteSession),
             display: failing(Rule::Display).then_some(report.display),
@@ -74,6 +78,8 @@ impl Bypass {
 
     fn covers(&self, rule: Rule, report: &Report) -> bool {
         match rule {
+            Rule::Keyboard => self.keyboard,
+            Rule::Capture => self.capture,
             Rule::VirtualMachine => self.virtual_machine,
             Rule::RemoteSession => self.remote_session,
             Rule::Display => self.allows_display(report.display),
@@ -183,6 +189,34 @@ mod tests {
         // Aplikasi baru muncul: tanda "dilewati" hilang.
         let later = b.mark(&report(TWO, &["anydesk.exe", "teamviewer.exe"]));
         assert!(later[0].bypassed && !later[3].bypassed);
+    }
+
+    #[test]
+    fn keyboard_and_capture_are_allowed_separately() {
+        let item = |rule| CheckItem {
+            name: "x",
+            status: Status::Fail,
+            detail: String::new(),
+            rule,
+            bypassed: false,
+        };
+        let r = Report {
+            // Terakhir: cek tanpa aturan (jam laptop), tidak pernah bisa dilewati.
+            items: vec![
+                item(Some(Rule::Keyboard)),
+                item(Some(Rule::Capture)),
+                item(None),
+            ],
+            display: DisplayVerdict::Ok,
+            apps: Vec::new(),
+        };
+        let marks = |rules: &[Rule]| -> Vec<bool> {
+            let items = Bypass::new(rules, &r).mark(&r);
+            items.iter().map(|i| i.bypassed).collect()
+        };
+        assert_eq!(marks(&[Rule::Keyboard]), [true, false, false]);
+        assert_eq!(marks(&[Rule::Capture]), [false, true, false]);
+        assert_eq!(marks(&[]), [false, false, false]);
     }
 
     #[test]

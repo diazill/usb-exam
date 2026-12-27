@@ -251,8 +251,9 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 | 2. Pengunci dasar | Tombol, screenshot, aplikasi terlarang, monitor, VM, RDP | FR-LCK-01..07, 11 | Uji "curang" internal lulus |
 | 3. Pengunci lanjutan | Ctrl+Alt+Del, pemulihan, clipboard, desktop terpisah | FR-LCK-08..10, FR-EXT-02..05 | Uji crash: pemulihan 100% |
 | 4. Integrasi spada | Browser Exam Key, quitURL | FR-INT-01..03, FR-EXT-06 | Kuis menolak Chrome, menerima USB Exam & SEB Mac |
-| 5. Distribusi | Installer, SignPath, updater, diagnostik, panduan | FR-INS-*, FR-DIA-*, NFR-UX-* | Instalasi mandiri berhasil di semua laptop uji |
+| 5. Distribusi | Installer, updater, diagnostik, panduan | FR-INS-* (kecuali FR-INS-04), FR-DIA-*, NFR-UX-* | Instalasi mandiri berhasil di semua laptop uji |
 | 6. Uji coba ujian | Satu kelas | — | Ukuran keberhasilan (bagian 9) tercapai |
+| 7. Tanda tangan & rilis resmi | Lisensi open source, code signing (SignPath, cadangan Certum) | FR-INS-04 | Installer bertanda tangan sah di semua laptop uji |
 
 ## 11. Asumsi
 

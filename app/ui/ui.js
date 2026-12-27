@@ -44,6 +44,12 @@
       case "virtual_machine":
         return { title: "Mesin virtual terdeteksi",
           message: "USB Exam berjalan di dalam " + b.name + ". Ujian harus dikerjakan langsung di laptop, bukan di mesin virtual." };
+      case "keyboard_unlocked":
+        return { title: "Tombol tidak bisa dikunci",
+          message: "Windows atau antivirus menolak kunci keyboard USB Exam. Tunggu beberapa detik. Jika layar ini tidak hilang, bawa laptop ke BAASI atau tim IT." };
+      case "capture_unprotected":
+        return { title: "Layar tidak bisa dilindungi",
+          message: "Windows menolak anti tangkap layar USB Exam. Tunggu beberapa detik. Jika layar ini tidak hilang, bawa laptop ke BAASI atau tim IT." };
       case "processes":
         return { title: "Tutup aplikasi terlarang",
           message: "Aplikasi berikut harus ditutup sebelum ujian bisa dilanjutkan:",
@@ -161,8 +167,12 @@
         renderStart(state);
         break;
       case "error":
-        el.title.textContent = "File ujian tidak bisa dipakai";
-        el.subtitle.textContent = (state.message || "Terjadi kesalahan.") + " Pilih file lain.";
+        // Jam salah: filenya baik, yang harus diperbaiki laptopnya.
+        var clockWrong = !!state.clockWarning && state.message === state.clockWarning;
+        el.title.textContent = clockWrong ? "Tanggal laptop salah" : "File ujian tidak bisa dipakai";
+        el.subtitle.textContent = clockWrong
+          ? state.message + " Tekan Keluar dulu, lalu buka USB Exam lagi."
+          : (state.message || "Terjadi kesalahan.") + " Pilih file lain.";
         renderStart(state);
         break;
     }
@@ -306,10 +316,13 @@
   function renderAdminPanel(items) {
     var bad = items.filter(function (it) { return it.status !== "ok"; });
     var canSkip = bad.some(function (it) { return it.rule; });
+    var mustFix = bad.some(function (it) { return !it.rule && it.status === "fail"; });
     el.adminList.textContent = "";
     el.adminHint.textContent = canSkip
       ? "Hilangkan centang pada cek yang boleh dilewati. Izin berlaku sampai USB Exam ditutup."
-      : "Tidak ada cek yang mengunci ujian di laptop ini.";
+      : mustFix
+        ? "Tidak ada cek yang bisa dilewati. Yang gagal harus dibereskan dulu."
+        : "Tidak ada cek yang mengunci ujian di laptop ini.";
     bad.forEach(function (it) {
       var label = document.createElement("label");
       var box = document.createElement("input");
@@ -321,7 +334,9 @@
       var name = document.createElement("b");
       name.textContent = it.name;
       var detail = document.createElement("small");
-      detail.textContent = it.detail + (it.rule ? "" : " (Hanya peringatan, tidak mengunci ujian.)");
+      detail.textContent = it.detail + (it.rule ? ""
+        : it.status === "fail" ? " (Harus dibereskan, tidak bisa dilewati.)"
+        : " (Hanya peringatan, tidak mengunci ujian.)");
       text.appendChild(name);
       text.appendChild(detail);
       label.appendChild(box);
