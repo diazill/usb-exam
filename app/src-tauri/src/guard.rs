@@ -24,9 +24,10 @@ use crate::admin::Bypass;
 use crate::browser::{self, LaunchOptions, UI, WINDOW};
 use crate::commands::AppState;
 use crate::session::{ActiveExam, Block, Phase, Session};
+use crate::unfinished;
 
 const INTERVAL: Duration = Duration::from_secs(2);
-/// Setelah sekian sandi BAASI salah, ada jeda (lihat `LOCKOUT`).
+/// Setelah sekian sandi di layar kunci salah, ada jeda (lihat `LOCKOUT`).
 const MAX_WRONG_CODES: u32 = 5;
 
 static MONITOR_STARTED: AtomicBool = AtomicBool::new(false);
@@ -147,7 +148,16 @@ fn with_session<R>(app: &AppHandle, f: impl FnOnce(&mut Session) -> R) -> R {
 /// Menyimpan hasil pemeriksaan ke sesi. Mengembalikan `true` jika layar kunci berubah.
 pub fn apply(s: &mut Session, outcome: Outcome) -> bool {
     s.guard.prohibited_pids = outcome.prohibited_pids;
-    let block = outcome.block;
+    // Masalah lain dibereskan dulu; pengawas terakhir.
+    let block = outcome.block.or_else(|| {
+        let p = s.guard.unfinished.as_ref()?;
+        Some(Block::Unfinished {
+            started: p.started,
+            reopened: p.reopened,
+            restarted: p.restarted,
+            admin: !s.has_quit_password(),
+        })
+    });
     if block == s.block {
         return false;
     }
@@ -311,7 +321,7 @@ pub fn use_internal_display() -> bool {
     display::use_internal_only()
 }
 
-/// Jeda setelah sandi BAASI salah 5 kali.
+/// Jeda setelah sandi di layar kunci salah 5 kali.
 const LOCKOUT: Duration = Duration::from_secs(60);
 
 /// Bisa menerima sandi BAASI sekarang? `Err` berisi pesan untuk pengguna.
@@ -319,6 +329,11 @@ pub fn baasi_allowed(s: &Session) -> Result<(), String> {
     if !s.block.as_ref().is_some_and(Block::is_display_uncertain) {
         return Err("Sandi BAASI tidak diperlukan sekarang.".into());
     }
+    code_allowed(s)
+}
+
+/// `Err` selama jeda setelah terlalu sering salah.
+fn code_allowed(s: &Session) -> Result<(), String> {
     if let Some(until) = s.guard.locked_until {
         let now = std::time::Instant::now();
         if now < until {
@@ -341,12 +356,38 @@ pub fn baasi_result(s: &mut Session, ok: bool) -> Result<(), String> {
         s.block = None;
         return Ok(());
     }
+    Err(code_wrong(s, "Sandi BAASI salah."))
+}
+
+/// Bisa menerima password pengawas untuk ujian yang tidak ditutup dengan benar?
+pub fn unfinished_allowed(s: &Session) -> Result<(), String> {
+    if !matches!(s.block, Some(Block::Unfinished { .. })) {
+        return Err("Password pengawas tidak diperlukan sekarang.".into());
+    }
+    code_allowed(s)
+}
+
+/// Mencatat hasil pemeriksaan password pengawas.
+pub fn unfinished_result(s: &mut Session, ok: bool) -> Result<(), String> {
+    if !ok {
+        return Err(code_wrong(s, "Password salah."));
+    }
+    tracing::warn!("ujian yang tidak ditutup dengan benar diizinkan lanjut");
+    s.guard.unfinished = None;
+    s.guard.wrong_codes = 0;
+    s.guard.locked_until = None;
+    unfinished::restart();
+    Ok(())
+}
+
+/// Menghitung sandi salah di layar kunci. Mengembalikan pesan untuk pengguna.
+fn code_wrong(s: &mut Session, message: &str) -> String {
     s.guard.wrong_codes += 1;
-    tracing::info!(salah = s.guard.wrong_codes, "sandi BAASI salah");
+    tracing::info!(salah = s.guard.wrong_codes, "sandi di layar kunci salah");
     if s.guard.wrong_codes >= MAX_WRONG_CODES {
         s.guard.wrong_codes = 0;
         s.guard.locked_until = Some(std::time::Instant::now() + LOCKOUT);
-        return Err("Sandi salah 5 kali. Tunggu 1 menit sebelum mencoba lagi.".into());
+        return "Sandi salah 5 kali. Tunggu 1 menit sebelum mencoba lagi.".into();
     }
-    Err("Sandi BAASI salah.".into())
+    message.into()
 }

@@ -22,8 +22,9 @@
     demo: $("demo-baasi"), staff: $("staff"),
     noticeActions: $("notice-actions"), retry: $("btn-retry"), noticeQuit: $("btn-notice-quit"),
     clockWarning: $("clock-warning"),
-    block: $("block"), blockList: $("block-list"), blockError: $("block-error"),
+    block: $("block"), blockList: $("block-list"), blockFacts: $("block-facts"), blockError: $("block-error"),
     baasiForm: $("baasi-form"), baasiCode: $("baasi-code"), baasiSubmit: $("btn-baasi"),
+    baasiLabel: $("baasi-label"), blockHint: $("block-hint"),
     blockQuit: $("btn-block-quit"), blockAction: $("btn-block-action"),
     wifiBtn: $("btn-wifi"),
     back: $("btn-back"), home: $("btn-home"), reload: $("btn-reload"), quit: $("btn-quit"),
@@ -35,7 +36,13 @@
 
   function show(node, visible) { node.hidden = !visible; }
 
-  // Teks layar kunci per jenis pelanggaran. `action`: [label, perintah].
+  // Detik Unix menjadi mis. "27 Des 2026, 09.25" (jam laptop).
+  function dateTime(secs) {
+    return new Date(secs * 1000).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  // Teks layar kunci per jenis pelanggaran. `action`: [label, perintah];
+  // `list`: poin-poin; `facts`: baris [nama, nilai].
   function blockView(b) {
     switch (b.kind) {
       case "remote_session":
@@ -67,7 +74,16 @@
         var demoNote = b.demo ? " Mode latihan: laptop ini sebenarnya normal." : "";
         return { title: "Layar tidak dapat diperiksa" + demo,
           message: "Bawa laptop ini ke BAASI untuk pengecekan. Setelah diperiksa, petugas BAASI mengetik sandi BAASI." + demoNote,
-          password: true };
+          password: "Sandi BAASI (diketik petugas BAASI)", submit: "submit_baasi_password" };
+      case "unfinished":
+        return { title: "Ujian sebelumnya tidak ditutup dengan benar",
+          message: "Panggil pengawas. Ini bisa terjadi karena baterai habis, laptop macet, atau USB Exam ditutup paksa.",
+          facts: [
+            ["Ujian dimulai", b.started ? dateTime(b.started) : "Tidak terbaca"],
+            ["Dibuka lagi", dateTime(b.reopened)]
+          ].concat(b.restarted ? [["Laptop", "Sempat dinyalakan ulang"]] : []),
+          password: b.admin ? "Password admin (diketik pengawas)" : "Password keluar (diketik pengawas)",
+          submit: "submit_unfinished_password" };
     }
     return { title: "Ujian dikunci", message: "Hubungi pengawas." };
   }
@@ -83,8 +99,22 @@
       el.blockList.appendChild(li);
     });
     show(el.blockList, !!v.list);
+    el.blockFacts.textContent = "";
+    (v.facts || []).forEach(function (f) {
+      ["dt", "dd"].forEach(function (tag, i) {
+        var n = document.createElement(tag);
+        n.textContent = f[i];
+        el.blockFacts.appendChild(n);
+      });
+    });
+    show(el.blockFacts, !!v.facts);
     show(el.baasiForm, !!v.password);
-    if (!v.password) { el.baasiCode.value = ""; }
+    show(el.baasiSubmit, !!v.password);
+    show(el.blockHint, !v.password);
+    if (v.password) {
+      el.baasiLabel.textContent = v.password;
+      el.baasiForm.dataset.cmd = v.submit;
+    } else { el.baasiCode.value = ""; }
     show(el.blockAction, !!v.action);
     if (v.action) {
       el.blockAction.textContent = v.action[0];
@@ -463,7 +493,7 @@
     if (!password) { return; }
     el.baasiSubmit.disabled = true;
     el.blockError.textContent = "";
-    invoke("submit_baasi_password", { password: password })
+    invoke(el.baasiForm.dataset.cmd, { password: password })
       .then(function (state) { el.baasiCode.value = ""; render(state); })
       .catch(function (e) {
         el.baasiCode.value = "";

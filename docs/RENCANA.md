@@ -83,7 +83,7 @@ usb-exam/
 | Blokir Alt+Tab, Win, Alt+F4, Esc, F1–F12, PrintScreen | keyboard hook (`WH_KEYBOARD_LL`) | perlu code signing agar tidak dicurigai antivirus |
 | Taskbar disembunyikan, jendela selalu di atas | API jendela | |
 | Anti screenshot / rekam layar | `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` | Win 10 2004+ |
-| Menu Ctrl+Alt+Del | registry kebijakan per pengguna (HKCU), **dicatat & dipulihkan** | pulih juga setelah crash |
+| Menu Ctrl+Alt+Del | **dibiarkan** (keputusan 27 Des 2026), untuk menolong laptop yang macet | penutupan paksa memunculkan peringatan saat ujian dibuka lagi |
 | Aplikasi terlarang | cek proses tiap 2–3 detik, daftar dari `prohibitedProcesses` di `.seb` | layar terkunci sampai ditutup |
 | Mesin virtual | tanda hypervisor (CPUID), info BIOS | |
 | Remote desktop | `SM_REMOTESESSION` | |
@@ -115,7 +115,7 @@ usb-exam/
 |---|---|---|---|
 | 1. Uji coba | **Tes login Google di WebView2 (paling awal)**, layar penuh, baca `.seb` + password masuk, siakad → CBT → spada satu jendela, password keluar | Login Google tidak ditolak; alur jalan; RAM & waktu buka dibandingkan SEB di Win 11 4 GB HDD | 1–2 minggu |
 | 2. Pengunci dasar | tombol, anti screenshot, aplikasi terlarang, monitor, VM, remote | Tim IT mencoba "curang" dan gagal | 2–3 minggu |
-| 3. Pengunci lanjutan | Ctrl+Alt+Del + pemulihan, clipboard, desktop terpisah | Tes crash: pengaturan Windows pulih | 2 minggu |
+| 3. Pengunci lanjutan | Peringatan ujian tidak ditutup dengan benar (sudah dibuat), clipboard, desktop terpisah (opsional) | Tutup paksa selalu memunculkan peringatan; pengaturan Windows tidak berubah | 1 minggu |
 | 4. Integrasi spada | Browser Exam Key, Quit link | Kuis menolak Chrome, menerima USB Exam & SEB Mac | 1–2 minggu |
 | 5. Distribusi | installer per pengguna, update otomatis, panduan bergambar | Mahasiswa bisa pasang sendiri | 2–3 minggu |
 | 6. Uji coba ujian | satu kelas | Tidak ada laptop bermasalah | 1 minggu |
@@ -158,3 +158,7 @@ Penandatanganan dilakukan terakhir, tetapi **pendaftarannya sebaiknya lebih awal
 - [ ] Anggota tim & siapa yang bisa Rust
 - [ ] Minimal Windows 10 22H2?
 - [ ] Laptop Win 11 4 GB HDD khusus untuk tes
+
+## 12. Masalah terbuka
+
+- [ ] **Asal file config tidak diperiksa.** USB Exam membuka file `.seb` apa pun yang valid, jadi tidak bisa membedakan config buatan admin dengan config buatan mahasiswa sendiri (misalnya yang pengaturannya lebih longgar). Penanganannya belum diputuskan.

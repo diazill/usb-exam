@@ -5,8 +5,8 @@
 //! jadi semua aturan disimpan di variabel atom dan tidak ada yang ditunggu.
 //!
 //! Windows+L ikut tertahan selama tombol Windows ditahan (`windows_key`).
-//! Ctrl+Alt+Del **tidak bisa** diblokir dengan hook; itu
-//! ditangani lewat kebijakan Windows di Tahap 3.
+//! Ctrl+Alt+Del **tidak bisa** diblokir dengan hook, dan sengaja dibiarkan
+//! untuk menolong laptop yang macet (docs/KEAMANAN.md 3b).
 
 use seb_config::{KeyPolicy, SecureAttentionPolicy};
 

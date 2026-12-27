@@ -212,6 +212,8 @@ Aturan:
 
 ### 4.2 Kapan pemulihan berjalan
 
+> Belum dibuat. Sejak 27 Desember 2026 menu Ctrl+Alt+Del dibiarkan, jadi tidak ada pengaturan Windows yang perlu dipulihkan. Bagian 4 berlaku lagi hanya jika nanti ada yang diubah.
+
 | Kejadian | Yang memulihkan |
 |---|---|
 | Keluar normal | Keadaan MembukaKunci |

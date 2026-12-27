@@ -119,7 +119,7 @@ Prioritas: **M** = wajib, **S** = sebaiknya ada, **C** = boleh ditunda.
 | FR-LCK-05 | Tolak jika lebih dari jumlah monitor yang diizinkan | M |
 | FR-LCK-06 | Tolak jika berjalan di mesin virtual (sesuai `allowVirtualMachine`) | M |
 | FR-LCK-07 | Tolak jika sesi Windows di-remote (RDP) | M |
-| FR-LCK-08 | Matikan Task Manager, Lock, Log off, Ganti password dari menu Ctrl+Alt+Del | M |
+| FR-LCK-08 | ~~Matikan menu Ctrl+Alt+Del~~ Dibatalkan 27 Des 2026: menu dibiarkan untuk menolong laptop macet. Gantinya, ujian yang ditutup paksa ditahan saat dibuka lagi sampai pengawas mengizinkan | M |
 | FR-LCK-09 | Clipboard: dikosongkan saat mulai; isi dari aplikasi luar tidak bisa ditempel | S |
 | FR-LCK-10 | Desktop Windows terpisah (`createNewDesktop`) | C (tergantung hasil uji) |
 | FR-LCK-11 | Deteksi aplikasi remote/screen sharing yang berjalan (AnyDesk, TeamViewer, dll.) | M (bagian dari FR-LCK-04) |
@@ -249,7 +249,7 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 |---|---|---|---|
 | 1. Pondasi + uji coba | Kerangka proyek, pembaca config, browser, password masuk/keluar | FR-CFG-01..05, FR-BRW-01..07, FR-EXT-01 | **Login Google berhasil** & RAM sesuai target → lanjut |
 | 2. Pengunci dasar | Tombol, screenshot, aplikasi terlarang, monitor, VM, RDP | FR-LCK-01..07, 11 | Uji "curang" internal lulus |
-| 3. Pengunci lanjutan | Ctrl+Alt+Del, pemulihan, clipboard, desktop terpisah | FR-LCK-08..10, FR-EXT-02..05 | Uji crash: pemulihan 100% |
+| 3. Pengunci lanjutan | Peringatan tutup paksa, clipboard, desktop terpisah. Pemulihan (FR-EXT-02..05) hanya perlu jika nanti ada pengaturan Windows yang diubah | FR-LCK-08..10 | Tutup paksa selalu memunculkan peringatan |
 | 4. Integrasi spada | Browser Exam Key, quitURL | FR-INT-01..03, FR-EXT-06 | Kuis menolak Chrome, menerima USB Exam & SEB Mac |
 | 5. Distribusi | Installer, updater, diagnostik, panduan | FR-INS-* (kecuali FR-INS-04), FR-DIA-*, NFR-UX-* | Instalasi mandiri berhasil di semua laptop uji |
 | 6. Uji coba ujian | Satu kelas | — | Ukuran keberhasilan (bagian 9) tercapai |

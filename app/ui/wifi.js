@@ -149,7 +149,7 @@
     if (e.key === "Escape") { el.close.click(); }
   });
 
-  // Tahan "Lihat" untuk melihat password Wi-Fi.
+  // Tahan ikon mata untuk melihat password Wi-Fi.
   var reveal = document.querySelector(".reveal");
   reveal.addEventListener("pointerdown", function (e) { e.preventDefault(); el.password.type = "text"; });
   ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {

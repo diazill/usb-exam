@@ -30,7 +30,7 @@ Kode: crate `lockdown` dan `app/src-tauri/src/guard.rs`.
 
 | Fitur | Cara | Catatan |
 |---|---|---|
-| Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk). Jika tidak bisa dipasang, ujian dikunci. Berlaku untuk semua keyboard, termasuk keyboard USB | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Windows+L ikut tertahan karena tombol Windows-nya ditahan (dicoba di PC Windows 11, 27 Desember 2026; perlu dicek di laptop uji lain), kecuali config mengizinkan tombol Windows (`enableStartMenu`). Ctrl+Alt+Del **tidak bisa** diblokir dengan hook (Tahap 3). |
+| Blokir tombol (FR-LCK-01) | Hook keyboard tingkat rendah, dipasang ulang setiap 2 detik (Windows mencabut hook diam-diam jika laptop sibuk). Jika tidak bisa dipasang, ujian dikunci. Berlaku untuk semua keyboard, termasuk keyboard USB | Alt+Tab, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, tombol Windows, tombol menu, PrintScreen, F1–F12, Esc, Alt+F4, sesuai config. Windows+L ikut tertahan karena tombol Windows-nya ditahan (dicoba di PC Windows 11, 27 Desember 2026; perlu dicek di laptop uji lain), kecuali config mengizinkan tombol Windows (`enableStartMenu`). Ctrl+Alt+Del sengaja dibiarkan (lihat 3b). |
 | Jendela selalu di atas (FR-LCK-02) | Layar penuh + *always on top*. Jika jendela lain sampai ke depan (mis. Alt+Tab lolos), fokus langsung diambil kembali; pemantau juga memeriksa setiap 2 detik. Memakai `AttachThreadInput` + `SetForegroundWindow`, **bukan** `set_focus` Tauri: itu menekan Alt palsu sehingga klik tombol tidak bekerja (ditemukan saat uji) | Taskbar tertutup jendela layar penuh. Menyembunyikan taskbar secara permanen menunggu jurnal pemulihan (Tahap 3). |
 | Anti tangkap layar (FR-LCK-03) | `SetWindowDisplayAffinity`, hasilnya dibaca kembali dan diperiksa setiap 2 detik (`set_content_protected` Tauri tidak melaporkan kegagalan) | Screenshot/rekam layar/aplikasi meeting tidak melihat isi jendela. Jika Windows menolak, ujian dikunci. |
 | Aplikasi terlarang (FR-LCK-04, 11) | Daftar proses setiap 2 detik | Daftar = `prohibitedProcesses` di config **+ daftar bawaan** aplikasi remote (AnyDesk, RustDesk, UltraViewer, TeamViewer, Parsec, VNC, spacedesk, dll.). Dikenali dari nama file **dan** identitas di dalam file (`OriginalFilename`, `ProductName`, `FileDescription`), jadi `AnyDesk.exe` yang diganti nama tetap terdeteksi. Tidak tertangkap: file yang identitasnya ikut diubah, atau aplikasi tanpa identitas (mis. TeamViewer QuickSupport) yang diganti nama. Ada tombol "Tutup aplikasi". |
@@ -49,6 +49,18 @@ Mode `--windowed` (pengembangan) tidak memblokir tombol dan tidak memaksa jendel
 - **Penyebab ditemukan (27 Desember 2026):** Tauri mendaftarkan *raw input* keyboard, sehingga Windows tidak memanggil hook milik proses yang sama selama jendela USB Exam aktif. Diperbaiki dengan `device_event_filter(DeviceEventFilter::Always)` di `main.rs`. Sudah diuji di PC Windows 11; laptop Acer perlu diuji ulang.
 - Jalan keluar yang lebih kuat (seperti SEB "create new desktop"): menjalankan ujian di **desktop Windows terpisah**. Di sana tidak ada aplikasi lain, taskbar, atau menu Start, sehingga Alt+Tab tidak bisa pindah ke mana pun. Direncanakan di Tahap 3.
 
+## 3b. Ctrl+Alt+Del dan ujian yang tidak ditutup dengan benar
+
+Keputusan 27 Desember 2026: menu **Ctrl+Alt+Del tidak dimatikan**, supaya laptop yang macet tetap bisa ditolong. Karena itu USB Exam tidak mengubah pengaturan Windows apa pun.
+
+Gantinya, penutupan paksa **ketahuan**:
+
+- Saat ujian mulai, aplikasi menulis catatan kecil (`%LOCALAPPDATA%\USB Exam\ujian-berjalan.json`: waktu mulai dan waktu Windows dinyalakan). Catatan dihapus saat keluar dengan password keluar.
+- Jika catatan masih ada saat ujian dibuka lagi, ujian ditahan dengan layar "Ujian sebelumnya tidak ditutup dengan benar". Pengawas memeriksa laptop, lalu mengetik **password keluar** (atau password admin jika config tidak punya password keluar). Salah 5 kali → tunggu 1 menit.
+- Baterai habis dan laptop macet juga memunculkannya. Ini **bukan bukti kecurangan**.
+- Kelemahan: mahasiswa yang mahir bisa menghapus catatannya, dan yang pindah ke browser lain tanpa kembali ke USB Exam tidak ketahuan di sini (ditutup di Tahap 4).
+- Jika USB Exam membeku, jendela lain (termasuk Task Manager) bisa tertutup di belakangnya. Gunakan **Ctrl+Alt+Del → Sign out** atau tombol daya → **Restart**.
+
 ## 4. Sandi BAASI (layar yang tidak bisa diperiksa)
 
 Beberapa laptop tidak melaporkan jenis layarnya ke Windows (mis. driver grafis belum terpasang). Akibatnya tidak bisa dipastikan apakah layar itu layar bawaan laptop. Untuk keadaan **ini saja**, keputusan diserahkan ke BAASI.
@@ -63,7 +75,7 @@ Beberapa laptop tidak melaporkan jenis layarnya ke Windows (mis. driver grafis b
 
 - Aplikasi hanya menyimpan **hash** sandi BAASI (PBKDF2-SHA256, 600.000 putaran, garam acak) di `app/src-tauri/src/baasi.rs`. Sandinya sendiri tidak ada di repo.
 - Salah 5 kali → sandi tidak diterima selama 1 menit. Setiap pemakaian dicatat di log.
-- Kolom sandi memberi peringatan jika **Num Lock** atau **Caps Lock** menyala. Di laptop dengan angka di tombol U I O J K L M (mis. Acer), Num Lock mengubah huruf itu menjadi angka sehingga sandi selalu salah. Tombol **"Lihat"** (tahan) menampilkan ketikan sesaat.
+- Kolom sandi memberi peringatan jika **Num Lock** atau **Caps Lock** menyala. Di laptop dengan angka di tombol U I O J K L M (mis. Acer), Num Lock mengubah huruf itu menjadi angka sehingga sandi selalu salah. **Ikon mata** di kolom (tahan) menampilkan ketikan sesaat.
 - Kelemahan yang disadari:
   - Sandi diketik di laptop mahasiswa, jadi bisa diintip. Petugas sebaiknya menutupi keyboard.
   - Hash bisa diambil dari file `.exe`. Sandi yang pendek/mudah ditebak bisa dipecahkan. Gunakan sandi panjang.
@@ -162,6 +174,8 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K24b | Ctrl+Shift+A, password admin, hilangkan centang "Aplikasi remote" saat AnyDesk berjalan, buka ujian | Ujian tidak dikunci; menjalankan TeamViewer tetap mengunci |
 | K24c | Mundurkan tanggal laptop 1 tahun, buka ujian dengan password yang benar | Ditolak dengan pesan tanggal; panel admin tidak bisa melewatinya; setelah tanggal benar, ujian terbuka |
 | K24d | Laptop yang antivirusnya menolak kunci keyboard (cek laptop ✗) | Layar kunci "Tombol tidak bisa dikunci"; setelah diizinkan di panel admin, ujian terbuka |
+| K24e | Saat ujian, tutup paksa USB Exam (Ctrl+Alt+Del → Sign out), lalu buka ujian lagi | Layar "Ujian sebelumnya tidak ditutup dengan benar"; password keluar membuka ujian |
+| K24f | Keluar dengan password keluar, lalu buka ujian lagi | Tidak ada peringatan |
 | K25 | Sandi BAASI dengan Num Lock menyala | Peringatan Num Lock tampil di bawah kolom sandi |
 | K26 | Saat ujian, Alt+Tab (jika lolos) atau klik jendela lain | Jendela ujian kembali ke depan dalam sekejap |
 

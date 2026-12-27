@@ -12,6 +12,7 @@ use serde::Serialize;
 use url_policy::UrlPolicy;
 
 use crate::admin::AdminState;
+use crate::unfinished::Previous;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,6 +81,15 @@ pub enum Block {
     /// Layar tidak bisa diperiksa. Perlu sandi BAASI.
     /// `demo`: latihan BAASI (pilihan di layar awal / `--demo-baasi`); laptopnya normal.
     DisplayUncertain { demo: bool },
+    /// Ujian sebelumnya tidak ditutup dengan benar (lihat `unfinished.rs`).
+    /// Waktu dalam detik Unix. `admin`: config tidak punya password keluar,
+    /// jadi dibuka dengan password admin.
+    Unfinished {
+        started: Option<u64>,
+        reopened: u64,
+        restarted: bool,
+        admin: bool,
+    },
 }
 
 impl Block {
@@ -91,12 +101,14 @@ impl Block {
 /// Keadaan pemeriksaan selama ujian.
 #[derive(Debug, Default)]
 pub struct GuardState {
-    /// Sandi BAASI salah berturut-turut.
+    /// Sandi di layar kunci salah berturut-turut.
     pub wrong_codes: u32,
     /// Setelah terlalu sering salah, sandi tidak diterima sampai waktu ini.
     pub locked_until: Option<std::time::Instant>,
     /// BAASI sudah menyetujui layar yang tidak pasti (berlaku sampai keluar).
     pub display_approved: bool,
+    /// Ujian sebelumnya tidak ditutup dengan benar dan belum diizinkan pengawas.
+    pub unfinished: Option<Previous>,
     /// Proses terlarang dari pemeriksaan terakhir.
     pub prohibited_pids: Vec<u32>,
 }
@@ -149,6 +161,13 @@ pub struct Session {
 }
 
 impl Session {
+    /// Config yang terbuka punya password keluar.
+    pub fn has_quit_password(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|a| a.exam.settings.hashed_quit_password.is_some())
+    }
+
     /// Membaca file `.seb` dari argumen. Password belum diminta.
     pub fn from_path(path: Option<PathBuf>) -> Self {
         let mut s = Self {

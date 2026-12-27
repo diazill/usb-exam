@@ -11,9 +11,12 @@
   <header id="toolbar" hidden>
     <span class="brand">USB Exam</span>
     <div class="actions">
-      <button id="btn-back" type="button" title="Kembali">◀ Kembali</button>
-      <button id="btn-home" type="button" title="Halaman awal" hidden>⌂ Beranda</button>
-      <button id="btn-reload" type="button" title="Muat ulang" hidden>⟳ Muat ulang</button>
+      <button id="btn-back" type="button" title="Kembali ke halaman sebelumnya">
+        <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M11 18l-6-6 6-6"/></svg>Kembali</button>
+      <button id="btn-home" type="button" title="Ke halaman awal" hidden>
+        <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/></svg>Beranda</button>
+      <button id="btn-reload" type="button" title="Muat ulang halaman" hidden>
+        <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3.5V8h-4.5"/></svg>Muat ulang</button>
     </div>
     <span id="toast" role="status" aria-live="polite"></span>
     <button id="btn-wifi" type="button" title="Wi-Fi" aria-label="Wi-Fi" hidden>
@@ -37,7 +40,7 @@
         <label for="password" id="password-label">Password</label>
         <div class="pw">
           <input id="password" type="password" autocomplete="off" spellcheck="false" required>
-          <button type="button" class="secondary reveal" title="Tahan untuk melihat">Lihat</button>
+          <button type="button" class="reveal" tabindex="-1" title="Tahan untuk melihat" aria-label="Tahan untuk melihat password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
         </div>
         <p class="lock-warning warning" hidden></p>
         <p id="error" class="error" role="alert"></p>
@@ -83,7 +86,7 @@
           <label for="admin-password">Password admin</label>
           <div class="pw">
             <input id="admin-password" type="password" autocomplete="off" spellcheck="false" required>
-            <button type="button" class="secondary reveal" title="Tahan untuk melihat">Lihat</button>
+            <button type="button" class="reveal" tabindex="-1" title="Tahan untuk melihat" aria-label="Tahan untuk melihat password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
           <p class="lock-warning warning" hidden></p>
           <div class="row">
@@ -110,22 +113,21 @@
       <!-- Layar kunci (aplikasi terlarang, layar, VM, remote) -->
       <div id="block" hidden>
         <ul id="block-list"></ul>
+        <dl id="block-facts"></dl>
         <form id="baasi-form" hidden autocomplete="off">
-          <label for="baasi-code">Sandi BAASI (diketik petugas BAASI)</label>
+          <label for="baasi-code" id="baasi-label">Sandi BAASI (diketik petugas BAASI)</label>
           <div class="pw">
             <input id="baasi-code" type="password" autocomplete="off" spellcheck="false" required>
-            <button type="button" class="secondary reveal" title="Tahan untuk melihat">Lihat</button>
+            <button type="button" class="reveal" tabindex="-1" title="Tahan untuk melihat" aria-label="Tahan untuk melihat password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
           <p class="lock-warning warning" hidden></p>
-          <div class="row">
-            <button id="btn-baasi" type="submit">Buka</button>
-          </div>
         </form>
         <p id="block-error" class="error" role="alert"></p>
-        <p class="hint">Ujian lanjut otomatis setelah masalahnya selesai.</p>
+        <p id="block-hint" class="hint">Ujian lanjut otomatis setelah masalahnya selesai.</p>
         <div class="row">
           <button id="btn-block-quit" type="button" class="secondary">Keluar</button>
           <button id="btn-block-action" type="button" hidden></button>
+          <button id="btn-baasi" type="submit" form="baasi-form" hidden>Buka</button>
         </div>
       </div>
 

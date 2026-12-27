@@ -9,6 +9,7 @@ mod clock;
 mod commands;
 mod guard;
 mod session;
+mod unfinished;
 mod update;
 
 use std::ffi::OsString;
@@ -177,6 +178,7 @@ fn main() {
             commands::submit_quit_password,
             commands::browser_action,
             commands::submit_baasi_password,
+            commands::submit_unfinished_password,
             commands::close_prohibited,
             commands::use_laptop_screen,
             commands::wifi_panel,

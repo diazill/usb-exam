@@ -66,7 +66,7 @@ pub struct Memory {
 }
 
 #[cfg(windows)]
-pub use sys::{memory, remote_session, virtual_machine};
+pub use sys::{memory, remote_session, uptime_secs, virtual_machine};
 
 #[cfg(not(windows))]
 pub fn memory() -> Option<Memory> {
@@ -76,6 +76,12 @@ pub fn memory() -> Option<Memory> {
 #[cfg(not(windows))]
 pub fn virtual_machine() -> Option<&'static str> {
     None
+}
+
+/// Lama Windows menyala (detik).
+#[cfg(not(windows))]
+pub fn uptime_secs() -> u64 {
+    0
 }
 
 #[cfg(not(windows))]
@@ -88,7 +94,9 @@ mod sys {
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
-    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    use windows::Win32::System::SystemInformation::{
+        GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetSystemMetrics, SM_REMOTESESSION, SYSTEM_METRICS_INDEX,
     };
@@ -163,6 +171,11 @@ mod sys {
             total_mb: m.ullTotalPhys / (1024 * 1024),
             free_mb: m.ullAvailPhys / (1024 * 1024),
         })
+    }
+
+    /// Lama Windows menyala (detik).
+    pub fn uptime_secs() -> u64 {
+        unsafe { GetTickCount64() / 1000 }
     }
 
     pub fn remote_session() -> bool {

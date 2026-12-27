@@ -17,6 +17,7 @@ use crate::browser::{self, LaunchOptions, CONTENT, UI, WIFI, WINDOW};
 use crate::check::{CheckItem, Rule};
 use crate::guard::{self, Checker};
 use crate::session::{ActiveExam, Block, Phase, Session, UiState};
+use crate::unfinished;
 use crate::update::{self, UpdateStatus};
 
 pub struct AppState {
@@ -37,7 +38,11 @@ pub fn start_exam(
     active: Arc<ActiveExam>,
 ) -> Result<(), String> {
     let (demo, bypass) = {
-        let s = lock(state);
+        let mut s = lock(state);
+        s.guard.unfinished = unfinished::begin();
+        if let Some(previous) = &s.guard.unfinished {
+            tracing::warn!(?previous, "ujian sebelumnya tidak ditutup dengan benar");
+        }
         (
             state.options.demo_baasi || s.demo_baasi,
             s.admin.bypass.clone(),
@@ -55,6 +60,10 @@ pub fn start_exam(
             s.phase = Phase::Error;
             s.message = Some(msg.clone());
             s.block = None;
+            // Ujian ini tidak pernah berjalan. Catatan ujian sebelumnya tetap ada.
+            if s.guard.unfinished.is_none() {
+                unfinished::clear();
+            }
             s.ui_state()
         };
         let _ = browser::layout(app, true);
@@ -242,6 +251,11 @@ pub async fn submit_quit_password(
             // Ditandai selesai SEBELUM keluar, supaya penutupan jendela tidak
             // dicegah oleh penjaga CloseRequested di main.rs.
             s.phase = Phase::Finished;
+            // Tanpa password keluar, siapa pun bisa keluar: catatan ujian
+            // sebelumnya tidak boleh hilang tanpa pengawas.
+            if s.guard.unfinished.is_none() || s.has_quit_password() {
+                unfinished::clear();
+            }
         }
         ok
     };
@@ -317,6 +331,39 @@ pub async fn submit_baasi_password(
         .await
         .unwrap_or(false);
     let result = guard::baasi_result(&mut lock(&state), ok);
+    match result {
+        Ok(()) => Ok(recheck(&app, &state)),
+        Err(msg) => {
+            tokio_sleep(Duration::from_millis(1000)).await;
+            push_state(&app, &lock(&state));
+            Err(msg)
+        }
+    }
+}
+
+/// Password pengawas setelah ujian sebelumnya tidak ditutup dengan benar:
+/// password keluar, atau password admin jika config tidak punya password keluar.
+#[tauri::command]
+pub async fn submit_unfinished_password(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<UiState, String> {
+    only_ui(&webview)?;
+    let active = {
+        let s = lock(&state);
+        guard::unfinished_allowed(&s)?;
+        s.active.clone().filter(|_| s.has_quit_password())
+    };
+    let ok = match active {
+        Some(a) => a.exam.settings.verify_quit_password(&password),
+        // Hash password admin sengaja lambat: di luar thread utama.
+        None => tauri::async_runtime::spawn_blocking(move || admin::verify(&password))
+            .await
+            .unwrap_or(false),
+    };
+    let result = guard::unfinished_result(&mut lock(&state), ok);
     match result {
         Ok(()) => Ok(recheck(&app, &state)),
         Err(msg) => {
