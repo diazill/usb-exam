@@ -226,7 +226,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "baasi-code"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "getrandom 0.3.4",
  "hex",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "exam-key"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "hex",
  "sha2 0.10.9",
@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "lockdown"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "seb-config",
  "tracing",
@@ -3025,7 +3025,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "seb-config"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aes",
  "cbc",
@@ -4288,7 +4288,7 @@ dependencies = [
 
 [[package]]
 name = "url-policy"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "regex",
  "seb-config",
@@ -4309,7 +4309,7 @@ dependencies = [
 
 [[package]]
 name = "usb-exam"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "hex",
  "lockdown",
