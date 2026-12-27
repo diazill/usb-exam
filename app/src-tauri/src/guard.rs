@@ -19,6 +19,7 @@ use lockdown::{environment, processes::Found};
 use seb_config::SebConfig;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::admin::Bypass;
 use crate::browser::{self, LaunchOptions, UI, WINDOW};
 use crate::commands::AppState;
 use crate::session::{ActiveExam, Block, Phase, Session};
@@ -39,6 +40,8 @@ pub struct Checker {
     vm: Option<&'static str>,
     /// Latihan BAASI: layar dianggap tidak pasti sampai sandi BAASI diketik.
     demo_baasi: bool,
+    /// Pemeriksaan yang dilewati atas izin admin.
+    bypass: Bypass,
 }
 
 /// Hasil satu pemeriksaan.
@@ -48,7 +51,7 @@ pub struct Outcome {
 }
 
 impl Checker {
-    pub fn new(settings: &SebConfig, demo_baasi: bool) -> Self {
+    pub fn new(settings: &SebConfig, demo_baasi: bool, bypass: Bypass) -> Self {
         let rules = Rules::new(&settings.prohibited_processes);
         tracing::info!(aplikasi_terlarang = rules.len(), "aturan pemeriksaan");
         Self {
@@ -56,6 +59,7 @@ impl Checker {
             settings: settings.clone(),
             vm: environment::virtual_machine(),
             demo_baasi,
+            bypass,
         }
     }
 
@@ -64,13 +68,16 @@ impl Checker {
             block: Some(block),
             prohibited_pids: Vec::new(),
         };
-        if environment::remote_session() {
+        if environment::remote_session() && !self.bypass.remote_session {
             return none(Block::RemoteSession);
         }
-        if let Some(name) = self.vm.filter(|_| !self.settings.allow_virtual_machine) {
+        let vm_allowed = self.settings.allow_virtual_machine || self.bypass.virtual_machine;
+        if let Some(name) = self.vm.filter(|_| !vm_allowed) {
             return none(Block::VirtualMachine { name: name.into() });
         }
-        let found: Vec<Found> = self.rules.find(&processes::running());
+        let mut running = processes::running();
+        running.retain(|p| !self.bypass.allows_app(&p.name));
+        let found: Vec<Found> = self.rules.find(&running);
         if !found.is_empty() {
             return Outcome {
                 prohibited_pids: found.iter().flat_map(|f| f.pids.iter().copied()).collect(),
@@ -89,6 +96,7 @@ impl Checker {
                 Some(Block::DisplayUncertain { demo: true })
             }
             DisplayVerdict::Ok => None,
+            verdict if self.bypass.allows_display(verdict) => None,
             DisplayVerdict::TooMany { count, max } => Some(Block::TooManyDisplays { count, max }),
             DisplayVerdict::ExternalOnly => Some(Block::ExternalDisplay),
             DisplayVerdict::Uncertain if policy.ignore_failure || display_approved => None,
@@ -193,6 +201,7 @@ pub fn engage(
     active: &Arc<ActiveExam>,
     opts: &LaunchOptions,
     demo_baasi: bool,
+    bypass: Bypass,
 ) -> Arc<Checker> {
     let settings = &active.exam.settings;
     if let Some(window) = app.get_window(WINDOW) {
@@ -213,7 +222,10 @@ pub fn engage(
     if demo_baasi {
         tracing::warn!("latihan BAASI: layar kunci BAASI dipaksa muncul");
     }
-    let checker = Arc::new(Checker::new(settings, demo_baasi));
+    if bypass != Bypass::default() {
+        tracing::warn!(?bypass, "ujian dimulai dengan izin admin");
+    }
+    let checker = Arc::new(Checker::new(settings, demo_baasi, bypass));
     let outcome = checker.evaluate(false);
     with_session(app, |s| apply(s, outcome));
     start_monitor(app);

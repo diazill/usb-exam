@@ -134,6 +134,7 @@ input[type="password"]:focus, .pw input:focus { outline: 2px solid var(--primary
 #check-list .ok .icon { color: #1d6b35; }
 #check-list .warn .icon { color: #a86400; }
 #check-list .fail .icon { color: var(--danger); }
+#check-list .skip { opacity: .7; }
 #check-list .name { font-weight: 600; }
 #check-list .detail { color: var(--muted); }
 #keytest-status { min-height: 1.4em; font-size: 14px; margin: 8px 0 0 !important; }
@@ -154,6 +155,12 @@ input[type="password"]:focus, .pw input:focus { outline: 2px solid var(--primary
 .pw input { flex: 1; min-width: 0; }
 .pw .reveal { padding: 0 12px; touch-action: none; }
 .lock-warning { margin: 8px 0 0 !important; font-size: 13px; }
+
+/* Panel admin */
+#admin-list label { font-weight: 400; padding: 10px 0; margin: 0; border-top: 1px solid var(--border); display: flex; gap: 10px; }
+#admin-list input { margin-top: 3px; }
+#admin-list b, #admin-list small { display: block; }
+#admin-list small { color: var(--muted); line-height: 1.45; }
 
 /* Panel Wi-Fi (webview tersendiri di sisi kanan) */
 body.wifi-panel {

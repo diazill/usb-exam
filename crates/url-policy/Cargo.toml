@@ -7,5 +7,5 @@ rust-version.workspace = true
 
 [dependencies]
 regex = "1.13.2"
-seb-config = { version = "0.1.0", path = "../seb-config" }
+seb-config = { path = "../seb-config" }
 url = "2.5.9"

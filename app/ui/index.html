@@ -56,6 +56,7 @@
 
         <h2>Cek laptop</h2>
         <p id="check-summary" class="summary"></p>
+        <p id="update-status" class="hint" role="status" aria-live="polite"></p>
         <ul id="check-list"></ul>
         <p id="keytest-status" role="status" aria-live="polite"></p>
         <div class="row">
@@ -74,6 +75,31 @@
             "Layar tidak dapat diperiksa (DEMO)" untuk mencoba sandi BAASI.
             Tidak melonggarkan pengunci apa pun.</p>
         </details>
+      </div>
+
+      <!-- Panel admin; muncul dengan Ctrl+Shift+A di layar awal. -->
+      <div id="admin" hidden>
+        <form id="admin-login" autocomplete="off">
+          <label for="admin-password">Password admin</label>
+          <div class="pw">
+            <input id="admin-password" type="password" autocomplete="off" spellcheck="false" required>
+            <button type="button" class="secondary reveal" title="Tahan untuk melihat">Lihat</button>
+          </div>
+          <p class="lock-warning warning" hidden></p>
+          <div class="row">
+            <button id="btn-admin-cancel" type="button" class="secondary">Batal</button>
+            <button id="btn-admin-login" type="submit">Masuk</button>
+          </div>
+        </form>
+        <form id="admin-panel" hidden>
+          <p id="admin-hint"></p>
+          <div id="admin-list"></div>
+          <div class="row">
+            <button id="btn-admin-close" type="button" class="secondary">Batal</button>
+            <button id="btn-admin-save" type="submit">Simpan</button>
+          </div>
+        </form>
+        <p id="admin-error" class="error" role="alert"></p>
       </div>
 
       <div id="notice-actions" class="row" hidden>

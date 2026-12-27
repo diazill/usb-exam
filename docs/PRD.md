@@ -200,7 +200,7 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 |---|---|
 | NFR-SEC-01 | Password tidak pernah disimpan atau dicatat dalam bentuk asli |
 | NFR-SEC-02 | Config yang sudah dibuka tidak ditulis ke disk |
-| NFR-SEC-03 | Tidak ada fitur tersembunyi untuk melewati pengunci (backdoor) |
+| NFR-SEC-03 | Tidak ada cara melewati pengunci yang tidak terdokumentasi. Pengecualian resmi: sandi BAASI dan panel admin, keduanya dengan password dan dicatat di log ([KEAMANAN.md](KEAMANAN.md)) |
 | NFR-SEC-04 | Kode open source; keamanan tidak bergantung pada kode yang dirahasiakan |
 | NFR-SEC-05 | Hanya HTTPS dengan sertifikat valid; tidak ada opsi mengabaikan sertifikat |
 
@@ -214,7 +214,7 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 ### 8.5 Privasi
 | ID | Kebutuhan |
 |---|---|
-| NFR-PRV-01 | Tidak mengirim data apa pun ke server selain siakad, spada, dan Google login |
+| NFR-PRV-01 | Tidak mengirim data apa pun ke server selain siakad, spada, dan Google login. Pemeriksaan versi baru menghubungi GitHub tanpa data mahasiswa |
 | NFR-PRV-02 | Daftar proses hanya dicek di laptop, tidak dikirim ke mana pun |
 | NFR-PRV-03 | Log tidak berisi password, isi halaman, atau data pribadi |
 

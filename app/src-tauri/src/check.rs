@@ -7,9 +7,9 @@
 
 use lockdown::display::{self, DisplaySnapshot, DisplayVerdict, OutputKind};
 use lockdown::environment::{self, Memory};
-use lockdown::processes::{self, Rules};
+use lockdown::processes::{self, Found, Rules};
 use seb_config::DisplayPolicy;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,11 +21,41 @@ pub enum Status {
     Fail,
 }
 
+/// Pemeriksaan yang juga mengunci ujian, sehingga bisa dilewati admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rule {
+    Display,
+    VirtualMachine,
+    RemoteSession,
+    Apps,
+}
+
+/// Hasil satu kali cek laptop.
+#[derive(Debug, Clone)]
+pub struct Report {
+    pub items: Vec<CheckItem>,
+    pub display: DisplayVerdict,
+    /// Nama file aplikasi terlarang yang berjalan (huruf kecil).
+    pub apps: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct CheckItem {
     pub name: &'static str,
     pub status: Status,
     pub detail: String,
+    /// `None`: hanya peringatan, tidak mengunci ujian.
+    pub rule: Option<Rule>,
+    /// Dilewati atas izin admin.
+    pub bypassed: bool,
+}
+
+impl CheckItem {
+    fn rule(mut self, rule: Rule) -> Self {
+        self.rule = Some(rule);
+        self
+    }
 }
 
 fn item(name: &'static str, status: Status, detail: impl Into<String>) -> CheckItem {
@@ -33,6 +63,8 @@ fn item(name: &'static str, status: Status, detail: impl Into<String>) -> CheckI
         name,
         status,
         detail: detail.into(),
+        rule: None,
+        bypassed: false,
     }
 }
 
@@ -101,13 +133,12 @@ pub fn memory_item(m: Option<Memory>) -> CheckItem {
     }
 }
 
-fn remote_apps_item() -> CheckItem {
+fn remote_apps_item(found: &[Found]) -> CheckItem {
     const NAME: &str = "Aplikasi remote";
-    let found = Rules::new(&[]).find(&processes::running());
     if found.is_empty() {
         item(NAME, Status::Ok, "Tidak ada AnyDesk, TeamViewer, dsb.")
     } else {
-        let names: Vec<String> = found.into_iter().map(|f| f.name).collect();
+        let names: Vec<String> = found.iter().map(|f| f.name.clone()).collect();
         item(
             NAME,
             Status::Warn,
@@ -136,7 +167,7 @@ fn wifi_item() -> CheckItem {
 
 /// Semua pemeriksaan. `capture`: hasil memasang anti tangkap layar ke jendela.
 /// Lambat (beberapa ratus milidetik): jalankan di luar thread utama.
-pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Vec<CheckItem> {
+pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Report {
     let mut items = Vec::new();
 
     items.push(match webview {
@@ -144,7 +175,8 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Vec<
         Err(e) => item("WebView2", Status::Fail, format!("Tidak terbaca ({e}).")),
     });
 
-    items.push(display_item(&display::probe()));
+    let snapshot = display::probe();
+    items.push(display_item(&snapshot).rule(Rule::Display));
 
     // Hook dipasang tanpa memblokir apa pun; Windows butuh sesaat.
     lockdown::keyboard::install();
@@ -183,16 +215,17 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Vec<
         ),
     });
 
-    items.push(match environment::virtual_machine() {
+    let vm = match environment::virtual_machine() {
         Some(name) => item(
             "Mesin virtual",
             Status::Fail,
             format!("Berjalan di {name}. Ujian harus langsung di laptop."),
         ),
         None => item("Mesin virtual", Status::Ok, "Tidak terdeteksi."),
-    });
+    };
+    items.push(vm.rule(Rule::VirtualMachine));
 
-    items.push(if environment::remote_session() {
+    let remote = if environment::remote_session() {
         item(
             "Remote Desktop",
             Status::Fail,
@@ -200,9 +233,17 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Vec<
         )
     } else {
         item("Remote Desktop", Status::Ok, "Tidak terdeteksi.")
-    });
+    };
+    items.push(remote.rule(Rule::RemoteSession));
 
-    items.push(remote_apps_item());
+    let running = processes::running();
+    let found = Rules::new(&[]).find(&running);
+    let apps = running
+        .iter()
+        .filter(|p| found.iter().any(|f| f.pids.contains(&p.pid)))
+        .map(|p| p.name.to_lowercase())
+        .collect();
+    items.push(remote_apps_item(&found).rule(Rule::Apps));
     items.push(memory_item(environment::memory()));
     items.push(wifi_item());
 
@@ -210,7 +251,11 @@ pub fn run(capture: Result<(), String>, webview: Result<String, String>) -> Vec<
         Some(w) => item("Jam laptop", Status::Fail, w),
         None => item("Jam laptop", Status::Ok, "Sesuai."),
     });
-    items
+    Report {
+        items,
+        display: display::classify(&snapshot, &STRICT),
+        apps,
+    }
 }
 
 #[cfg(test)]

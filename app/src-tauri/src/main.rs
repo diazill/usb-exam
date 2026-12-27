@@ -1,6 +1,7 @@
 // Tanpa jendela konsol di build rilis Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod admin;
 mod baasi;
 mod browser;
 mod check;
@@ -8,6 +9,7 @@ mod clock;
 mod commands;
 mod guard;
 mod session;
+mod update;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -73,13 +75,12 @@ fn clear_webview2_env() {
     }
 }
 
-/// Folder log: `%LOCALAPPDATA%\USB Exam\log` (folder sementara jika tidak ada).
-fn log_dir() -> PathBuf {
+/// Folder data: `%LOCALAPPDATA%\USB Exam` (folder sementara jika tidak ada).
+fn data_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("USB Exam")
-        .join("log")
 }
 
 /// Log ditulis ke file, karena build rilis tidak punya jendela konsol.
@@ -92,7 +93,7 @@ fn init_logging() {
         .with_env_filter(filter)
         .with_target(false);
 
-    let dir = log_dir();
+    let dir = data_dir().join("log");
     let file = std::fs::create_dir_all(&dir).ok().and_then(|()| {
         let path = dir.join("usb-exam.log");
         let _ = std::fs::rename(&path, dir.join("usb-exam.old.log"));
@@ -158,10 +159,13 @@ fn main() {
         }))
         // Dialog pilih file dipanggil dari Rust saja; webview tidak diberi izinnya.
         .plugin(tauri_plugin_dialog::init())
+        // Pembaruan juga hanya dari Rust (lihat `update.rs`).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             session: Mutex::new(session),
             options: options.clone(),
             checker: std::sync::OnceLock::new(),
+            updating: std::sync::atomic::AtomicBool::new(false),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
@@ -184,6 +188,10 @@ fn main() {
             commands::check_laptop,
             commands::keyboard_test,
             commands::keyboard_blocked,
+            commands::check_update,
+            commands::admin_login,
+            commands::admin_set_bypass,
+            commands::admin_close,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

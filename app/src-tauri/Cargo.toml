@@ -20,9 +20,10 @@ pbkdf2 = "0.12.2"
 sha2 = "0.10.9"
 lockdown = { workspace = true }
 tauri-plugin-dialog = "2.9.0"
+tauri-plugin-updater = "2"
 
 [build-dependencies]
-tauri-build = "2.6.3"
+tauri-build = { version = "2.6.3", features = [] }
 
 # Akses langsung ke WebView2 untuk hal yang belum disediakan Tauri
 # (mis. menolak sertifikat tidak valid). Versi harus sama dengan yang dipakai wry.

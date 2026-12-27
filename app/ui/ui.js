@@ -14,6 +14,11 @@
     card: $("card"), start: $("start"), pick: $("btn-pick"), startQuit: $("btn-start-quit"),
     checkSummary: $("check-summary"), checkList: $("check-list"),
     keytest: $("btn-keytest"), keytestStatus: $("keytest-status"), recheck: $("btn-recheck"),
+    updateStatus: $("update-status"),
+    admin: $("admin"), adminLogin: $("admin-login"), adminPassword: $("admin-password"),
+    adminEnter: $("btn-admin-login"), adminCancel: $("btn-admin-cancel"),
+    adminPanel: $("admin-panel"), adminHint: $("admin-hint"), adminList: $("admin-list"),
+    adminSave: $("btn-admin-save"), adminClose: $("btn-admin-close"), adminError: $("admin-error"),
     demo: $("demo-baasi"), staff: $("staff"),
     noticeActions: $("notice-actions"), retry: $("btn-retry"), noticeQuit: $("btn-notice-quit"),
     clockWarning: $("clock-warning"),
@@ -106,6 +111,7 @@
     el.password.value = "";
     show(el.form, false);
     show(el.start, false);
+    show(el.admin, false);
     el.card.classList.toggle("wide", state.phase === "no_config" || state.phase === "error");
     show(el.noticeActions, false);
     var sameBlock = block && previous && previous.block &&
@@ -200,22 +206,29 @@
   var ICON = { ok: "✓", warn: "!", fail: "✗" };
 
   function renderStart(state) {
+    if (adminOpen) {
+      showAdmin();
+      return;
+    }
     show(el.start, true);
     el.demo.checked = !!state.demoBaasi;
     // Jika latihan sudah dinyalakan, pilihannya tetap terlihat supaya bisa dimatikan.
     if (state.demoBaasi) { show(el.staff, true); }
-    if (!checked) { checked = true; runCheck(); }
+    if (!checked) { checked = true; runCheck(); runUpdate(false); }
     el.pick.focus();
   }
 
   function renderCheck(items) {
     el.checkList.textContent = "";
     var worst = "ok";
+    var skipped = 0;
     items.forEach(function (it) {
-      if (it.status === "fail" || (it.status === "warn" && worst === "ok")) { worst = it.status; }
+      if (it.bypassed) { skipped += 1; }
+      else if (it.status === "fail" || (it.status === "warn" && worst === "ok")) { worst = it.status; }
       var li = document.createElement("li");
-      li.className = it.status;
-      [["icon", ICON[it.status] || "?"], ["name", it.name], ["detail", it.detail]].forEach(function (p) {
+      li.className = it.bypassed ? "skip" : it.status;
+      [["icon", it.bypassed ? "–" : ICON[it.status] || "?"], ["name", it.name],
+        ["detail", (it.bypassed ? "Dilewati admin. " : "") + it.detail]].forEach(function (p) {
         var span = document.createElement("span");
         span.className = p[0];
         span.textContent = p[1];
@@ -228,7 +241,7 @@
       ok: "Laptop siap dipakai ujian.",
       warn: "Laptop bisa dipakai ujian, tapi perhatikan tanda !.",
       fail: "Ada masalah (✗). Bereskan sebelum ujian, atau bawa laptop ke BAASI."
-    }[worst];
+    }[worst] + (skipped ? " " + skipped + " cek dilewati admin." : "");
   }
 
   function runCheck() {
@@ -241,7 +254,116 @@
       .finally(function () { el.recheck.disabled = false; });
   }
 
-  el.recheck.addEventListener("click", runCheck);
+  el.recheck.addEventListener("click", function () { runCheck(); runUpdate(true); });
+
+  // ---- Pembaruan otomatis (hanya di layar awal) ----
+  function renderUpdate(u) {
+    var v = u.version ? "versi " + u.version : "";
+    el.updateStatus.textContent = {
+      current: "USB Exam sudah versi terbaru.",
+      downloading: "Mengunduh " + v + (u.percent == null ? "…" : " (" + u.percent + "%)…"),
+      installing: "Memasang " + v + ". USB Exam akan terbuka lagi sendiri…",
+      postponed: "Pembaruan ke " + v + " ditunda sampai ujian selesai.",
+      stuck: "Pembaruan ke " + v + " belum berhasil dipasang. Tekan \"Cek ulang\" untuk mencoba lagi.",
+      failed: "Tidak bisa memeriksa pembaruan. USB Exam tetap bisa dipakai."
+    }[u.state] || "";
+    el.pick.disabled = u.state === "installing";
+  }
+
+  function runUpdate(retry) {
+    invoke("check_update", { retry: retry })
+      .then(function (u) { if (u.state !== "busy") { renderUpdate(u); } })
+      .catch(function () {});
+  }
+
+  // ---- Panel admin: lewati cek yang tidak lolos ----
+  var adminOpen = false;
+
+  function showAdmin() {
+    show(el.start, false);
+    show(el.admin, true);
+    el.title.textContent = "Panel admin";
+    el.subtitle.textContent = "Untuk laptop yang tidak lolos cek, tapi diizinkan staf ikut ujian.";
+  }
+
+  function openAdmin() {
+    adminOpen = true;
+    el.adminError.textContent = "";
+    el.adminPassword.value = "";
+    show(el.adminLogin, true);
+    show(el.adminPanel, false);
+    showAdmin();
+    el.adminPassword.focus();
+  }
+
+  function closeAdmin() {
+    adminOpen = false;
+    el.adminPassword.value = "";
+    invoke("admin_close").catch(function () {});
+    render(current);
+  }
+
+  function renderAdminPanel(items) {
+    var bad = items.filter(function (it) { return it.status !== "ok"; });
+    var canSkip = bad.some(function (it) { return it.rule; });
+    el.adminList.textContent = "";
+    el.adminHint.textContent = canSkip
+      ? "Hilangkan centang pada cek yang boleh dilewati. Izin berlaku sampai USB Exam ditutup."
+      : "Tidak ada cek yang mengunci ujian di laptop ini.";
+    bad.forEach(function (it) {
+      var label = document.createElement("label");
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = !it.bypassed;
+      box.disabled = !it.rule;
+      if (it.rule) { box.dataset.rule = it.rule; }
+      var text = document.createElement("span");
+      var name = document.createElement("b");
+      name.textContent = it.name;
+      var detail = document.createElement("small");
+      detail.textContent = it.detail + (it.rule ? "" : " (Hanya peringatan, tidak mengunci ujian.)");
+      text.appendChild(name);
+      text.appendChild(detail);
+      label.appendChild(box);
+      label.appendChild(text);
+      el.adminList.appendChild(label);
+    });
+    show(el.adminSave, canSkip);
+    show(el.adminLogin, false);
+    show(el.adminPanel, true);
+  }
+
+  el.adminLogin.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var password = el.adminPassword.value;
+    if (!password) { return; }
+    el.adminEnter.disabled = true;
+    el.adminError.textContent = "";
+    invoke("admin_login", { password: password })
+      .then(function (items) {
+        // Panel sudah ditutup selama password diperiksa.
+        if (!adminOpen) { invoke("admin_close").catch(function () {}); return; }
+        renderAdminPanel(items);
+      })
+      .catch(function (e) { el.adminError.textContent = errorText(e); })
+      .finally(function () {
+        el.adminEnter.disabled = false;
+        el.adminPassword.value = "";
+        if (adminOpen && !el.adminLogin.hidden) { el.adminPassword.focus(); }
+      });
+  });
+
+  el.adminPanel.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var rules = Array.prototype.filter.call(el.adminList.querySelectorAll("input[data-rule]"),
+      function (b) { return !b.checked; }).map(function (b) { return b.dataset.rule; });
+    invoke("admin_set_bypass", { rules: rules })
+      .then(function (items) { closeAdmin(); renderCheck(items); })
+      .catch(function (e) { el.adminError.textContent = errorText(e); });
+  });
+
+  el.adminCancel.addEventListener("click", closeAdmin);
+  el.adminClose.addEventListener("click", closeAdmin);
 
   el.keytest.addEventListener("click", function () {
     el.keytest.disabled = true;
@@ -276,8 +398,15 @@
       .finally(function () { el.pick.disabled = false; });
   });
 
+  // Ctrl+Shift+A di layar awal: panel admin.
   // Ctrl+Shift+B di layar awal: munculkan/sembunyikan pilihan petugas BAASI.
   document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a") && !el.start.hidden) {
+      e.preventDefault();
+      openAdmin();
+      return;
+    }
+    if (e.key === "Escape" && adminOpen) { closeAdmin(); return; }
     if (e.ctrlKey && e.shiftKey && (e.key === "B" || e.key === "b") && !el.start.hidden) {
       e.preventDefault();
       var open = el.staff.hidden;
@@ -391,6 +520,7 @@
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
   listen("state", function (e) { render(e.payload); });
+  listen("update", function (e) { renderUpdate(e.payload); });
   listen("blocked", function (e) { toast(e.payload); });
 
   invoke("get_state").then(render).catch(function () {

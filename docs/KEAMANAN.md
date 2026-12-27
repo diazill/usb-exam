@@ -95,6 +95,20 @@ Laptop dengan masalah layar jarang ditemui. Supaya alurnya bisa dicoba di laptop
 
 Mode demo hanya **menambah** kunci, tidak melonggarkan apa pun. Pemeriksaan lain (aplikasi terlarang, 2 layar, VM, remote) tetap berjalan.
 
+## 4b. Panel admin (melewati cek yang tidak lolos)
+
+Untuk laptop yang tidak lolos cek, tapi staf memutuskan boleh ikut ujian.
+
+1. Di layar awal, tekan **Ctrl+Shift+A**, lalu ketik password admin.
+2. Hilangkan centang pada cek yang boleh dilewati, lalu **Simpan**.
+
+- Yang bisa dilewati: layar, mesin virtual, Remote Desktop, dan aplikasi remote. Cek lain hanya peringatan dan tidak mengunci ujian.
+- Izin hanya untuk masalah yang terlihat saat itu. Aplikasi remote lain atau layar tambahan yang muncul kemudian tetap dikunci. Izin aplikasi berdasarkan nama filenya.
+- Izin hilang saat USB Exam ditutup (termasuk setelah crash) dan dicatat di log.
+- Aplikasi terlarang dari config baru diketahui setelah file ujian dibuka, jadi tidak bisa dilewati dari panel ini.
+- Aplikasi hanya menyimpan hash password (`admin.rs`, cara yang sama dengan sandi BAASI). Salah 5 kali → tunggu 1 menit.
+- Kelemahan: password sama di semua laptop dan diketik di laptop mahasiswa. Hash-nya terbuka di repo, jadi password pendek bisa ditebak dengan komputer kuat. Ganti password jika dicurigai bocor (perintah hash sama dengan sandi BAASI), lalu rilis versi baru.
+
 ## 5. Cek laptop (layar awal)
 
 Saat USB Exam dibuka tanpa file ujian (termasuk tepat setelah install), layar awal menampilkan:
@@ -142,6 +156,7 @@ Dijalankan di laptop Windows uji dengan build terbaru (bukan `--windowed`).
 | K22 | Pilih file `.seb` dari tombol | Layar password masuk; "Batal" kembali ke layar awal |
 | K23 | Klik dua kali file `.seb` lain saat ujian berjalan | Ditolak; ujian tetap berjalan |
 | K24 | Layar awal tanpa menekan apa pun | Pilihan "Untuk petugas BAASI" tidak terlihat; Ctrl+Shift+B memunculkannya |
+| K24b | Ctrl+Shift+A, password admin, hilangkan centang "Aplikasi remote" saat AnyDesk berjalan, buka ujian | Ujian tidak dikunci; menjalankan TeamViewer tetap mengunci |
 | K25 | Sandi BAASI dengan Num Lock menyala | Peringatan Num Lock tampil di bawah kolom sandi |
 | K26 | Saat ujian, Alt+Tab (jika lolos) atau klik jendela lain | Jendela ujian kembali ke depan dalam sekejap |
 

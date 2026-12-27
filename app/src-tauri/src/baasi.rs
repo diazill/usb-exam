@@ -20,7 +20,7 @@ const ITERATIONS: u32 = 600_000;
 const SALT_HEX: &str = "56c35bc4b5f4b17eec4b57ffa922e0eb";
 const HASH_HEX: &str = "4d7759ee64c9c0108ab5768cab992734d7f5f62624592bb57533c3ddb8ba1bf2";
 
-fn matches(password: &str, salt_hex: &str, hash_hex: &str) -> bool {
+pub(crate) fn matches(password: &str, salt_hex: &str, hash_hex: &str) -> bool {
     let (Ok(salt), Ok(expected)) = (hex::decode(salt_hex), hex::decode(hash_hex)) else {
         return false;
     };

@@ -12,16 +12,20 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, Url, Webview};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::admin::{self, Bypass};
 use crate::browser::{self, LaunchOptions, CONTENT, UI, WIFI, WINDOW};
-use crate::check::CheckItem;
+use crate::check::{CheckItem, Rule};
 use crate::guard::{self, Checker};
 use crate::session::{ActiveExam, Block, Phase, Session, UiState};
+use crate::update::{self, UpdateStatus};
 
 pub struct AppState {
     pub session: Mutex<Session>,
     pub options: LaunchOptions,
     /// Diisi saat ujian dimulai (setelah password masuk benar).
     pub checker: OnceLock<Arc<Checker>>,
+    /// Pembaruan sedang dipasang: file ujian tidak boleh dibuka.
+    pub updating: AtomicBool,
 }
 
 /// Memasang pengunci lalu membuka halaman ujian.
@@ -32,8 +36,14 @@ pub fn start_exam(
     state: &AppState,
     active: Arc<ActiveExam>,
 ) -> Result<(), String> {
-    let demo = state.options.demo_baasi || lock(state).demo_baasi;
-    let checker = guard::engage(app, &active, &state.options, demo);
+    let (demo, bypass) = {
+        let s = lock(state);
+        (
+            state.options.demo_baasi || s.demo_baasi,
+            s.admin.bypass.clone(),
+        )
+    };
+    let checker = guard::engage(app, &active, &state.options, demo, bypass);
     let _ = state.checker.set(checker);
     let overlay = lock(state).needs_overlay();
     if let Err(e) = browser::create_content(app, active, &state.options, overlay) {
@@ -485,6 +495,9 @@ pub fn load_config(app: &AppHandle, state: &AppState, path: PathBuf) -> Result<U
         if !s.before_exam() {
             return Err("Ujian sudah dimulai.".into());
         }
+        if state.updating.load(Ordering::SeqCst) {
+            return Err("USB Exam sedang diperbarui. Tunggu sampai terbuka lagi.".into());
+        }
         tracing::info!("file config dipilih");
         s.replace_config(Some(path));
         if s.phase == Phase::Exam {
@@ -586,9 +599,109 @@ pub async fn check_laptop(
         None => Err("jendela belum siap".into()),
     };
     let webview_version = tauri::webview_version().map_err(|e| e.to_string());
-    tauri::async_runtime::spawn_blocking(move || crate::check::run(capture, webview_version))
+    let report =
+        tauri::async_runtime::spawn_blocking(move || crate::check::run(capture, webview_version))
+            .await
+            .map_err(|e| e.to_string())?;
+    let mut s = lock(&state);
+    let items = s.admin.bypass.mark(&report);
+    s.admin.report = Some(Arc::new(report));
+    Ok(items)
+}
+
+/// Mengunci lagi layar awal setelah pembaruan gagal dipasang.
+pub fn relock_start(app: &AppHandle, state: &AppState) {
+    guard::engage_start(app, &state.options);
+}
+
+/// Memeriksa versi baru dan memasangnya (hanya di layar awal).
+/// `retry`: pengguna menekan "Cek ulang".
+#[tauri::command]
+pub async fn check_update(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    retry: bool,
+) -> Result<UpdateStatus, String> {
+    only_ui(&webview)?;
+    ensure_start_screen(&lock(&state))?;
+    Ok(update::run(&app, &state, retry).await)
+}
+
+/// Pembaruan dan panel admin hanya ada di layar awal.
+fn ensure_start_screen(s: &Session) -> Result<(), String> {
+    if matches!(s.phase, Phase::NoConfig | Phase::Error) {
+        Ok(())
+    } else {
+        Err("Hanya bisa di layar awal.".into())
+    }
+}
+
+/// Membuka panel admin. Mengembalikan hasil cek laptop terakhir.
+#[tauri::command]
+pub async fn admin_login(
+    webview: Webview,
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<Vec<CheckItem>, String> {
+    only_ui(&webview)?;
+    {
+        let s = lock(&state);
+        ensure_start_screen(&s)?;
+        s.admin.login_allowed()?;
+        if s.admin.report.is_none() {
+            return Err("Cek laptop belum selesai. Tunggu sebentar.".into());
+        }
+    }
+    // PBKDF2 sengaja lambat: dijalankan di luar thread utama.
+    let ok = tauri::async_runtime::spawn_blocking(move || admin::verify(&password))
         .await
-        .map_err(|e| e.to_string())
+        .unwrap_or(false);
+    let result = {
+        let mut s = lock(&state);
+        ensure_start_screen(&s)?;
+        s.admin.login_result(ok).map(|()| marked_items(&s))
+    };
+    if result.is_err() {
+        tokio_sleep(Duration::from_millis(1000)).await;
+    }
+    result
+}
+
+fn marked_items(s: &Session) -> Vec<CheckItem> {
+    s.admin
+        .report
+        .as_ref()
+        .map(|r| s.admin.bypass.mark(r))
+        .unwrap_or_default()
+}
+
+/// Menyimpan pemeriksaan yang dilewati (menggantikan izin sebelumnya).
+#[tauri::command]
+pub fn admin_set_bypass(
+    webview: Webview,
+    state: State<'_, AppState>,
+    rules: Vec<Rule>,
+) -> Result<Vec<CheckItem>, String> {
+    only_ui(&webview)?;
+    let mut s = lock(&state);
+    ensure_start_screen(&s)?;
+    if !s.admin.open {
+        tracing::warn!("izin admin diminta tanpa password");
+        return Err("Masukkan password admin dulu.".into());
+    }
+    let report = s.admin.report.clone().ok_or("Cek laptop belum selesai.")?;
+    s.admin.bypass = Bypass::new(&rules, &report);
+    s.admin.open = false;
+    tracing::warn!(izin = ?s.admin.bypass, "izin admin disimpan");
+    Ok(marked_items(&s))
+}
+
+#[tauri::command]
+pub fn admin_close(webview: Webview, state: State<'_, AppState>) -> Result<(), String> {
+    only_ui(&webview)?;
+    lock(&state).admin.open = false;
+    Ok(())
 }
 
 /// Hasil tes keyboard.

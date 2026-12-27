@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "USB Exam",
-  "version": "0.1.0",
   "identifier": "id.ac.setiabudi.usbexam",
   "build": {
     "frontendDist": "../ui"
@@ -11,6 +10,13 @@
     "withGlobalTauri": true,
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ0MzAzNEQ4MDM4OTBBNkEKUldScUNva0QyRFF3Uk5lTXF6T0V0T3hwamczMS9WY1N5aG8wa3VvUWdDRjVOM0I3SWR1bjA1YXUK",
+      "endpoints": ["https://github.com/diazill/usb-exam/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
     }
   },
   "bundle": {

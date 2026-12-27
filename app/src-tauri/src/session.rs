@@ -11,6 +11,8 @@ use seb_config::{ExamConfig, Sealed, SebError};
 use serde::Serialize;
 use url_policy::UrlPolicy;
 
+use crate::admin::AdminState;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
@@ -138,6 +140,8 @@ pub struct Session {
     pub wifi_open: bool,
     /// Latihan layar BAASI (dipilih petugas di layar awal).
     pub demo_baasi: bool,
+    /// Panel admin dan izin yang diberikan (lihat `admin.rs`).
+    pub admin: AdminState,
 }
 
 impl Session {
@@ -154,6 +158,7 @@ impl Session {
             guard: GuardState::default(),
             wifi_open: false,
             demo_baasi: false,
+            admin: AdminState::default(),
         };
         let Some(path) = path else { return s };
 
@@ -189,11 +194,17 @@ impl Session {
         )
     }
 
-    /// Mengganti file config (hanya sebelum ujian). Pilihan latihan BAASI tetap.
+    /// Mengganti file config (hanya sebelum ujian). Pilihan latihan BAASI
+    /// dan izin admin tetap; panel admin ditutup.
     pub fn replace_config(&mut self, path: Option<PathBuf>) {
         let demo = self.demo_baasi;
+        let admin = std::mem::take(&mut self.admin);
         *self = Self::from_path(path);
         self.demo_baasi = demo;
+        self.admin = AdminState {
+            open: false,
+            ..admin
+        };
     }
 
     fn fail(mut self, message: String) -> Self {
