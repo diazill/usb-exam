@@ -1,6 +1,6 @@
 # Rencana USB Exam
 
-Terakhir diperbarui: 27 Desember 2026
+Terakhir diperbarui: 28 Desember 2026
 
 ## 1. Latar belakang
 
@@ -26,7 +26,7 @@ Terakhir diperbarui: 27 Desember 2026
 2. Siakad terbuka → mahasiswa login (email Google kampus)    → cek lunas & absensi
 3. Menu CBT di siakad → pilih mata kuliah → link ke spada
 4. Spada terbuka (jendela yang sama) → login spada
-5. Pilih ujian → masukkan passcode soal (per mata kuliah)
+5. Pilih ujian → pengawas mengetik passcode soal (per mata kuliah)
 6. Mengerjakan
 7. Selesai → password KELUAR → laptop kembali normal
 ```
@@ -101,6 +101,13 @@ usb-exam/
 - Chrome biasa ditolak walau tahu passcode.
 - Tahap lanjut (opsional): Config Key sesuai protokol SEB.
 
+**Keputusan 28 Desember 2026: ditunda.** Ujian dilaksanakan onsite, dan password masuk, password keluar, serta passcode soal hanya diketik pengawas. Mahasiswa tidak tahu passcode, jadi kuis tidak bisa dibuka dari Chrome atau HP (Moodle meminta passcode lagi di setiap sesi browser baru). Pengganti sementara di pengaturan kuis Moodle:
+- Passcode soal (*Require password*) diketik pengawas, tidak pernah diberitahukan ke mahasiswa.
+- *Require network address*: hanya jaringan ruang ujian.
+- *Block concurrent connections*: satu sesi per akun.
+
+Browser Exam Key dibuat jika ujian dilaksanakan daring atau passcode sering bocor.
+
 ## 7. Optimasi laptop 4 GB + HDD
 
 - WebView2: `--renderer-process-limit=1`, matikan fitur latar belakang.
@@ -116,7 +123,7 @@ usb-exam/
 | 1. Uji coba | **Tes login Google di WebView2 (paling awal)**, layar penuh, baca `.seb` + password masuk, siakad → CBT → spada satu jendela, password keluar | Login Google tidak ditolak; alur jalan; RAM & waktu buka dibandingkan SEB di Win 11 4 GB HDD | 1–2 minggu |
 | 2. Pengunci dasar | tombol, anti screenshot, aplikasi terlarang, monitor, VM, remote | Tim IT mencoba "curang" dan gagal | 2–3 minggu |
 | 3. Pengunci lanjutan | Peringatan ujian tidak ditutup dengan benar (sudah dibuat), clipboard, desktop terpisah (opsional) | Tutup paksa selalu memunculkan peringatan; pengaturan Windows tidak berubah | 1 minggu |
-| 4. Integrasi spada | Browser Exam Key, Quit link | Kuis menolak Chrome, menerima USB Exam & SEB Mac | 1–2 minggu |
+| 4. Integrasi spada (**ditunda**, lihat 6E) | Browser Exam Key, Quit link | Kuis menolak Chrome, menerima USB Exam & SEB Mac | 1–2 minggu |
 | 5. Distribusi | installer per pengguna, update otomatis, panduan bergambar | Mahasiswa bisa pasang sendiri | 2–3 minggu |
 | 6. Uji coba ujian | satu kelas | Tidak ada laptop bermasalah | 1 minggu |
 | 7. Tanda tangan & rilis resmi | lisensi open source, code signing, rilis resmi | Installer dan `.exe` bertanda tangan sah; cek "Kunci keyboard" lolos di laptop uji dengan antivirus umum | Tergantung penerbit sertifikat |

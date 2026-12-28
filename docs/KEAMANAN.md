@@ -17,7 +17,7 @@
 
 | Lapis | Isi | Di mana | Tahap |
 |---|---|---|---|
-| 1. Server | Spada hanya menerima USB Exam (kunci browser), batasi jaringan kampus, satu login per akun | Moodle + aplikasi | 4 |
+| 1. Server | Passcode soal diketik pengawas, batasi jaringan ruang ujian, satu sesi per akun. Kunci browser (spada hanya menerima USB Exam) ditunda | Moodle (+ aplikasi untuk kunci browser) | Moodle: sekarang; kunci browser: 4 (ditunda) |
 | 2. Penguncian Windows | Tombol, jendela di atas, anti tangkap layar, aplikasi terlarang, layar, mesin virtual, remote | Aplikasi | **2** |
 | 3. Browser | Klik kanan, DevTools, cetak, copy-paste, simpan password, seret file | Aplikasi | 2–3 |
 | 4. Anti-bongkar | Code signing, cek file sendiri, deteksi debugger, blokir DLL asing | Aplikasi | 5 |
@@ -58,7 +58,7 @@ Gantinya, penutupan paksa **ketahuan**:
 - Saat ujian mulai, aplikasi menulis catatan kecil (`%LOCALAPPDATA%\USB Exam\ujian-berjalan.json`: waktu mulai dan waktu Windows dinyalakan). Catatan dihapus saat keluar dengan password keluar.
 - Jika catatan masih ada saat ujian dibuka lagi, ujian ditahan dengan layar "Ujian sebelumnya tidak ditutup dengan benar". Pengawas memeriksa laptop, lalu mengetik **password keluar** (atau password admin jika config tidak punya password keluar). Salah 5 kali → tunggu 1 menit.
 - Baterai habis dan laptop macet juga memunculkannya. Ini **bukan bukti kecurangan**.
-- Kelemahan: mahasiswa yang mahir bisa menghapus catatannya, dan yang pindah ke browser lain tanpa kembali ke USB Exam tidak ketahuan di sini (ditutup di Tahap 4).
+- Kelemahan: mahasiswa yang mahir bisa menghapus catatannya, dan yang pindah ke browser lain tanpa kembali ke USB Exam tidak ketahuan di sini. Karena passcode soal hanya diketik pengawas, kuis tidak bisa dibuka dari browser lain tanpa pengawas (Browser Exam Key di Tahap 4 ditunda, lihat RENCANA 6E).
 - Jika USB Exam membeku, jendela lain (termasuk Task Manager) bisa tertutup di belakangnya. Gunakan **Ctrl+Alt+Del → Sign out** atau tombol daya → **Restart**.
 
 ## 4. Sandi BAASI (layar yang tidak bisa diperiksa)

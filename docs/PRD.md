@@ -70,7 +70,7 @@ USB Exam membaca **file config `.seb` yang sama** dengan SEB, sehingga:
 2. USB Exam mengunci laptop → siakad terbuka layar penuh
 3. Mahasiswa login siakad (akun Google kampus) → cek lunas & absensi
 4. Menu CBT → pilih mata kuliah → spada terbuka di jendela yang sama
-5. Login spada → pilih ujian → ketik passcode soal (fitur Moodle)
+5. Login spada → pilih ujian → pengawas mengetik passcode soal (fitur Moodle)
 6. Mengerjakan ujian
 7. Selesai → ketik password KELUAR → laptop kembali normal
 ```
@@ -250,7 +250,7 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 | 1. Pondasi + uji coba | Kerangka proyek, pembaca config, browser, password masuk/keluar | FR-CFG-01..05, FR-BRW-01..07, FR-EXT-01 | **Login Google berhasil** & RAM sesuai target → lanjut |
 | 2. Pengunci dasar | Tombol, screenshot, aplikasi terlarang, monitor, VM, RDP | FR-LCK-01..07, 11 | Uji "curang" internal lulus |
 | 3. Pengunci lanjutan | Peringatan tutup paksa, clipboard, desktop terpisah. Pemulihan (FR-EXT-02..05) hanya perlu jika nanti ada pengaturan Windows yang diubah | FR-LCK-08..10 | Tutup paksa selalu memunculkan peringatan |
-| 4. Integrasi spada | Browser Exam Key, quitURL | FR-INT-01..03, FR-EXT-06 | Kuis menolak Chrome, menerima USB Exam & SEB Mac |
+| 4. Integrasi spada (**ditunda** 28 Des 2026, lihat RENCANA 6E) | Browser Exam Key, quitURL | FR-INT-01..03, FR-EXT-06 | Kuis menolak Chrome, menerima USB Exam & SEB Mac |
 | 5. Distribusi | Installer, updater, diagnostik, panduan | FR-INS-* (kecuali FR-INS-04), FR-DIA-*, NFR-UX-* | Instalasi mandiri berhasil di semua laptop uji |
 | 6. Uji coba ujian | Satu kelas | — | Ukuran keberhasilan (bagian 9) tercapai |
 | 7. Tanda tangan & rilis resmi | Lisensi open source, code signing (SignPath, cadangan Certum) | FR-INS-04 | Installer bertanda tangan sah di semua laptop uji |
