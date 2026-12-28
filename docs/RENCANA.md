@@ -44,7 +44,7 @@ Terakhir diperbarui: 28 Desember 2026
 | Mesin browser | WebView2 (Edge bawaan Windows) |
 | API Windows | crate `windows` |
 | Build & rilis | GitHub Actions + SignPath Foundation (code signing gratis, wajib open source) |
-| Lisensi | MIT atau Apache 2.0 (belum diputuskan) |
+| Lisensi | MIT, hak cipta atas nama pribadi pengembang (diputuskan 28 Des 2026, lihat `LICENSE`) |
 | Panel admin (opsional) | Belum diputuskan: framework web Rust (mis. Loco) atau Laravel PHP. Dibutuhkan sekitar Tahap 5. Lihat PRD 7.8. |
 
 Catatan: framework web (Laravel PHP maupun framework Rust bergaya Laravel) hanya untuk panel di server.
@@ -130,7 +130,7 @@ Browser Exam Key dibuat jika ujian dilaksanakan daring atau passcode sering boco
 
 ### Langkah terakhir sebelum rilis resmi (Tahap 7)
 
-1. Tetapkan pemilik hak cipta (pribadi atau kampus), lalu tambahkan file `LICENSE`. Usulan: MIT.
+1. ~~Tetapkan pemilik hak cipta, lalu tambahkan file `LICENSE`.~~ Selesai 28 Des 2026: MIT atas nama pribadi pengembang (diazill). Kampus tetap bebas memakai, mengubah, dan menyebarkan aplikasi ini sesuai lisensi MIT.
 2. Daftar **SignPath Foundation** (gratis, ditinjau manual, bisa ditolak). Syaratnya antara lain lisensi open source, repo publik, dan MFA untuk semua anggota tim.
 3. Cadangan jika ditolak atau lama: **Certum Open Source Code Signing** (berbayar, atas nama pribadi). Tanyakan dulu apakah dokumen Indonesia diterima dan apakah bisa dipakai dari GitHub Actions. Pilihan lain: sertifikat OV atas nama kampus.
 4. Tambahkan tanda tangan ke `release.yml`. Urutannya: tanda tangan Windows dulu, baru tanda tangan update, karena tanda tangan Windows mengubah isi file.
@@ -161,7 +161,7 @@ Penandatanganan dilakukan terakhir, tetapi **pendaftarannya sebaiknya lebih awal
 ## 11. Keputusan yang belum diambil
 
 - [ ] Nama aplikasi final (sementara: USB Exam)
-- [ ] Lisensi: MIT atau Apache 2.0
+- [x] Lisensi: MIT, atas nama pribadi pengembang (28 Des 2026)
 - [ ] Anggota tim & siapa yang bisa Rust
 - [ ] Minimal Windows 10 22H2?
 - [ ] Laptop Win 11 4 GB HDD khusus untuk tes

@@ -231,7 +231,7 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 | NFR-MNT-01 | Build dan rilis otomatis lewat GitHub Actions |
 | NFR-MNT-02 | Bagian pembaca config dan perhitungan kunci punya tes otomatis |
 | NFR-MNT-03 | Dokumentasi arsitektur dan cara rilis untuk tim IT |
-| NFR-MNT-04 | Lisensi open source (MIT atau Apache 2.0) |
+| NFR-MNT-04 | Lisensi open source: MIT (diputuskan 28 Des 2026) |
 
 ## 9. Ukuran keberhasilan
 
@@ -291,7 +291,7 @@ Teknologi diputuskan nanti: framework web Rust (mis. Loco) atau Laravel PHP.
 ## 14. Pertanyaan terbuka
 
 - [ ] Nama aplikasi final
-- [ ] Lisensi: MIT atau Apache 2.0
+- [x] Lisensi: MIT, hak cipta atas nama pribadi pengembang (diazill), 28 Des 2026. Lihat [LICENSE](../LICENSE)
 - [ ] Siapa saja anggota tim pengembang
 - [ ] Batas minimal Windows 10 22H2 disetujui?
 - [ ] Domain email mahasiswa pasti (untuk daftar alamat Google yang diizinkan)

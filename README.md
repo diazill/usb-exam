@@ -18,3 +18,7 @@ Status: **Tahap 2 (pengunci dasar)** — sedang diuji di laptop. Lihat [docs/KEA
 
 Untuk file sensitif (config `.seb` asli, hasil dekripsi, catatan password).
 **Tidak boleh masuk git**, karena repo ini rencananya open source (syarat SignPath).
+
+## Lisensi
+
+[MIT](LICENSE) © 2026 diazill.
