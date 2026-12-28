@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Lisensi pihak ketiga — USB Exam</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1d2733; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 2.5rem; }
+  .used { color: #4a5563; } .used a { color: inherit; }
+  pre { white-space: pre-wrap; background: #f4f6f9; padding: 1rem; border-radius: 6px; font-size: 12px; }
+  ul.ringkas { columns: 2; }
+</style>
+</head>
+<body>
+<h1>Lisensi pihak ketiga</h1>
+<p>USB Exam dibuat dengan library open source berikut. Sesuai lisensinya, teks lisensi
+dan nama pembuatnya disertakan di sini. File ini dibuat otomatis dengan
+<code>cargo about generate</code>; jangan diubah manual.</p>
+<p>Lisensi USB Exam sendiri: MIT, lihat <code>LICENSE.txt</code>.</p>
+
+<h2>Ringkasan</h2>
+<ul class="ringkas">
+{{#each overview}}
+  <li><a href="#{{id}}">{{name}}</a> ({{count}})</li>
+{{/each}}
+</ul>
+
+{{#each licenses}}
+<h2 id="{{id}}">{{name}}</h2>
+<p class="used">Dipakai oleh:
+{{#each used_by}}
+  <a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a>{{#unless @last}},{{/unless}}
+{{/each}}
+</p>
+<pre>{{text}}</pre>
+{{/each}}
+</body>
+</html>

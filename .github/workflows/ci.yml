@@ -34,6 +34,21 @@ jobs:
         run: cargo clippy -p seb-config -p url-policy -p exam-key -p baasi-code -p lockdown --all-targets -- -D warnings
       - name: Tes
         run: cargo test -p seb-config -p url-policy -p exam-key -p baasi-code -p lockdown
+      # Daftar lisensi pihak ketiga harus sesuai Cargo.lock (lihat tools/lisensi/README.md).
+      - name: Pasang cargo-about
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Cek lisensi pihak ketiga
+        if: runner.os == 'Linux'
+        run: |
+          cargo fetch --locked
+          cargo about generate --frozen --fail tools/lisensi/about.hbs -o app/src-tauri/lisensi-pihak-ketiga.html
+          git diff --exit-code app/src-tauri/lisensi-pihak-ketiga.html || {
+            echo "::error::lisensi-pihak-ketiga.html tidak sesuai Cargo.lock. Buat ulang (tools/lisensi/README.md) lalu commit."
+            exit 1
+          }
 
   # Aplikasi Windows + installer NSIS (belum ditandatangani).
   windows-app:

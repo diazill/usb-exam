@@ -17,6 +17,7 @@ Pembaruan hanya diterima jika ditandatangani dengan kunci kampus. Kunci ada di `
 ## Setiap rilis
 
 1. Naikkan `version` di `Cargo.toml` (bagian `[workspace.package]`), jalankan `cargo check`, lalu commit bersama `Cargo.lock`.
+   Jika `Cargo.lock` berubah, buat ulang daftar lisensi pihak ketiga ([tools/lisensi/README.md](../tools/lisensi/README.md)); CI gagal jika lupa.
 2. Tunggu CI lulus dan coba installernya di laptop uji.
 3. Buat tag dengan nomor yang sama, lalu push:
 
